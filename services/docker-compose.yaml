@@ -5,6 +5,8 @@ services:
       dockerfile: account/app.dockerfile
     environment:
       DATABASE_URL: postgres://postgres:postgres@account_db:5432/accounts?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in services/.env (see .env.example)}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     depends_on: [account_db]
     ports: ["8081:8080"]
   catalog:
@@ -33,6 +35,7 @@ services:
       ACCOUNT_SERVICE_URL: account:8080
       CATALOG_SERVICE_URL: catalog:8080
       ORDER_SERVICE_URL: order:8080
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in services/.env (see .env.example)}
     depends_on: [account, catalog, order]
     ports: ["8080:8080"]
   account_db:
