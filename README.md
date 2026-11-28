@@ -10,7 +10,7 @@ A full-stack e-commerce platform: a Next.js storefront and admin on the frontend
 .
 ├── apps/
 │   ├── storefront/   # Next.js 16 storefront (based on Saleor Paper, see its LICENSE)
-│   └── admin/        # planned: admin panel / CMS
+│   └── admin/        # Next.js admin zone under /admin (orders, products, stock, customers)
 ├── services/         # Go microservices: account, catalog, order + GraphQL gateway (see services/README.md)
 ├── packages/         # planned: shared UI and API client
 └── deploy/           # planned: reverse proxy, monitoring
@@ -36,6 +36,20 @@ put `STRIPE_SECRET_KEY=sk_test_…` and `STRIPE_PUBLISHABLE_KEY=pk_test_…` in 
 `STRIPE_API_URL=` (empty) to bypass `stripe-mock`, run `stripe listen --forward-to localhost:8090/webhooks/stripe`
 and put the `whsec_…` it prints in `STRIPE_WEBHOOK_SECRET`, then `docker compose up -d payment`.
 Pay with card `4242 4242 4242 4242`, any future date and CVC. Checkout requires a signed-in account.
+
+**Admin** (a separate Next.js app, served under `/admin`):
+
+```bash
+cd apps/admin
+cp .env.example .env.local
+pnpm install
+pnpm dev            # http://localhost:3001/admin, or http://localhost:3000/admin through the storefront
+```
+
+Sign in with an account that has the ADMIN role (register with an email listed in `ADMIN_EMAILS`).
+It shows revenue and orders by status, moves orders through their lifecycle, edits products, sets stock
+per size, adds sizes and new sneakers, and lists customers. The storefront forwards `/admin/*` to it
+when `ADMIN_URL` is set (Next.js Multi-Zones), so both run on one domain.
 
 **Backend** (Docker):
 
@@ -71,7 +85,7 @@ changes, recreate the databases with `docker compose rm -sfv catalog_db order_db
 2. ~~Go backend moved into `services/` (history kept)~~, ~~email + password auth~~, ~~sneaker catalog on Postgres~~, ~~cart, stock reservations and order status~~
 3. ~~Storefront wired to the Go GraphQL gateway~~ (adapter keeps the Saleor UI; guest checkout still to come)
 4. ~~Payments (Stripe test mode) with webhooks~~
-5. Admin panel and CMS content
+5. ~~Admin panel~~ (orders, products, stock, customers). Next: CMS content
 6. Events and notifications: Kafka `order.placed`, RabbitMQ email worker
 7. Observability: Prometheus metrics, Grafana dashboards
 8. Deploy: frontend on Vercel, backend on a free VM
