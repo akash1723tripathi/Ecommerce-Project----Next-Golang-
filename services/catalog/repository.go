@@ -2,172 +2,203 @@ package catalog
 
 import (
 	"context"
-	"encoding/json"
+	"database/sql"
 	"errors"
-	"log"
 
-	elastic "gopkg.in/olivere/elastic.v5"
-)
-
-var (
-	ErrNotFound = errors.New("Entity not found")
+	"github.com/lib/pq"
 )
 
 type Repository interface {
 	Close()
-	PutProduct(ctx context.Context, p Product) error
+	CreateProduct(ctx context.Context, p Product) error
 	GetProductByID(ctx context.Context, id string) (*Product, error)
-	ListProducts(ctx context.Context, skip uint64, take uint64) ([]Product, error)
-	ListProductsWithIDs(ctx context.Context, ids []string) ([]Product, error)
-	SearchProducts(ctx context.Context, query string, skip uint64, take uint64) ([]Product, error)
+	GetProductBySlug(ctx context.Context, slug string) (*Product, error)
+	ListProducts(ctx context.Context, f ListFilter) ([]Product, error)
+	ListCategories(ctx context.Context) ([]Category, error)
 }
 
-type elasticRepository struct {
-	client *elastic.Client
+type postgresRepository struct {
+	db *sql.DB
 }
 
-type productDocument struct {
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Price       float64 `json:"price"`
-}
-
-func NewElasticRepository(url string) (Repository, error) {
-	client, err := elastic.NewClient(
-		elastic.SetURL(url),
-		elastic.SetSniff(false),
-	)
+func NewPostgresRepository(url string) (Repository, error) {
+	db, err := sql.Open("postgres", url)
 	if err != nil {
 		return nil, err
 	}
-	return &elasticRepository{client}, nil
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &postgresRepository{db}, nil
 }
 
-func (r *elasticRepository) Close() {
+func (r *postgresRepository) Close() {
+	r.db.Close()
 }
 
-func (r *elasticRepository) PutProduct(ctx context.Context, p Product) error {
-	_, err := r.client.Index().
-		Index("catalog").
-		Type("product").
-		Id(p.ID).
-		BodyJson(productDocument{
-			Name:        p.Name,
-			Description: p.Description,
-			Price:       p.Price,
-		}).
-		Do(ctx)
-	return err
+func (r *postgresRepository) CreateProduct(ctx context.Context, p Product) (err error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO products (id, slug, name, description, color, category_slug, price_cents, currency, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		p.ID, p.Slug, p.Name, p.Description, p.Color, p.Category, p.PriceCents, p.Currency, p.CreatedAt)
+	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) {
+			switch pqErr.Code {
+			case "23505": // unique_violation on slug
+				return ErrSlugTaken
+			case "23503": // foreign_key_violation on category
+				return ErrUnknownCategory
+			}
+		}
+		return err
+	}
+	for _, v := range p.Variants {
+		if _, err = tx.ExecContext(ctx,
+			`INSERT INTO product_variants (sku, product_id, size, stock) VALUES ($1, $2, $3, $4)`,
+			v.SKU, p.ID, v.Size, v.Stock); err != nil {
+			return err
+		}
+	}
+	for i, img := range p.Images {
+		if _, err = tx.ExecContext(ctx,
+			`INSERT INTO product_images (product_id, position, url, alt) VALUES ($1, $2, $3, $4)`,
+			p.ID, i, img.URL, img.Alt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
-func (r *elasticRepository) GetProductByID(ctx context.Context, id string) (*Product, error) {
-	res, err := r.client.Get().
-		Index("catalog").
-		Type("product").
-		Id(id).
-		Do(ctx)
+const productColumns = `id, slug, name, description, color, category_slug, price_cents, currency, created_at`
+
+func (r *postgresRepository) getOne(ctx context.Context, where string, arg string) (*Product, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+productColumns+` FROM products WHERE `+where+` = $1`, arg)
 	if err != nil {
 		return nil, err
 	}
-	if !res.Found {
+	products, err := r.scanProducts(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(products) == 0 {
 		return nil, ErrNotFound
 	}
-	p := productDocument{}
-	if err = json.Unmarshal(*res.Source, &p); err != nil {
-		return nil, err
-	}
-	return &Product{
-		ID:          id,
-		Name:        p.Name,
-		Description: p.Description,
-		Price:       p.Price,
-	}, err
+	return &products[0], nil
 }
 
-func (r *elasticRepository) ListProducts(ctx context.Context, skip, take uint64) ([]Product, error) {
-	res, err := r.client.Search().
-		Index("catalog").
-		Type("product").
-		Query(elastic.NewMatchAllQuery()).
-		From(int(skip)).Size(int(take)).
-		Do(ctx)
-	if err != nil {
-		log.Println(err)
-		return nil, err
-	}
-	products := []Product{}
-	for _, hit := range res.Hits.Hits {
-		p := productDocument{}
-		if err = json.Unmarshal(*hit.Source, &p); err == nil {
-			products = append(products, Product{
-				ID:          hit.Id,
-				Name:        p.Name,
-				Description: p.Description,
-				Price:       p.Price,
-			})
-		}
-	}
-	return products, err
+func (r *postgresRepository) GetProductByID(ctx context.Context, id string) (*Product, error) {
+	return r.getOne(ctx, "id", id)
 }
 
-func (r *elasticRepository) ListProductsWithIDs(ctx context.Context, ids []string) ([]Product, error) {
-	items := []*elastic.MultiGetItem{}
-	for _, id := range ids {
-		items = append(
-			items,
-			elastic.NewMultiGetItem().
-				Index("catalog").
-				Type("product").
-				Id(id),
-		)
-	}
-	res, err := r.client.MultiGet().
-		Add(items...).
-		Do(ctx)
-	if err != nil {
-		log.Println(err)
-		return nil, err
-	}
-	products := []Product{}
-	for _, doc := range res.Docs {
-		if doc == nil || !doc.Found || doc.Source == nil {
-			continue
-		}
-		p := productDocument{}
-		if err = json.Unmarshal(*doc.Source, &p); err == nil {
-			products = append(products, Product{
-				ID:          doc.Id,
-				Name:        p.Name,
-				Description: p.Description,
-				Price:       p.Price,
-			})
-		}
-	}
-	return products, nil
+func (r *postgresRepository) GetProductBySlug(ctx context.Context, slug string) (*Product, error) {
+	return r.getOne(ctx, "slug", slug)
 }
 
-func (r *elasticRepository) SearchProducts(ctx context.Context, query string, skip, take uint64) ([]Product, error) {
-	res, err := r.client.Search().
-		Index("catalog").
-		Type("product").
-		Query(elastic.NewMultiMatchQuery(query, "name", "description")).
-		From(int(skip)).Size(int(take)).
-		Do(ctx)
+// ListProducts applies every filter in one query. Search results are ranked
+// by relevance; everything else is newest first.
+func (r *postgresRepository) ListProducts(ctx context.Context, f ListFilter) ([]Product, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT `+productColumns+`
+		FROM products
+		WHERE ($1::text[] IS NULL OR id = ANY($1))
+		  AND ($2 = '' OR category_slug = $2)
+		  AND ($3 = '' OR search @@ websearch_to_tsquery('english', $3))
+		ORDER BY
+		  CASE WHEN $3 <> '' THEN ts_rank(search, websearch_to_tsquery('english', $3)) END DESC NULLS LAST,
+		  created_at DESC, id
+		OFFSET $4 LIMIT $5`,
+		pq.Array(f.IDs), f.Category, f.Query, f.Skip, f.Take)
 	if err != nil {
-		log.Println(err)
 		return nil, err
 	}
+	return r.scanProducts(ctx, rows)
+}
+
+// scanProducts reads product rows, then loads all their sizes and images in
+// two batched queries (no per-product round trips).
+func (r *postgresRepository) scanProducts(ctx context.Context, rows *sql.Rows) ([]Product, error) {
+	defer rows.Close()
 	products := []Product{}
-	for _, hit := range res.Hits.Hits {
-		p := productDocument{}
-		if err = json.Unmarshal(*hit.Source, &p); err == nil {
-			products = append(products, Product{
-				ID:          hit.Id,
-				Name:        p.Name,
-				Description: p.Description,
-				Price:       p.Price,
-			})
+	index := map[string]int{}
+	for rows.Next() {
+		var p Product
+		if err := rows.Scan(&p.ID, &p.Slug, &p.Name, &p.Description, &p.Color, &p.Category, &p.PriceCents, &p.Currency, &p.CreatedAt); err != nil {
+			return nil, err
 		}
+		index[p.ID] = len(products)
+		products = append(products, p)
 	}
-	return products, err
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(products) == 0 {
+		return products, nil
+	}
+	ids := make([]string, len(products))
+	for i, p := range products {
+		ids[i] = p.ID
+	}
+
+	vrows, err := r.db.QueryContext(ctx,
+		`SELECT product_id, sku, size, stock FROM product_variants WHERE product_id = ANY($1) ORDER BY size`, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer vrows.Close()
+	for vrows.Next() {
+		var id string
+		var v Variant
+		if err := vrows.Scan(&id, &v.SKU, &v.Size, &v.Stock); err != nil {
+			return nil, err
+		}
+		products[index[id]].Variants = append(products[index[id]].Variants, v)
+	}
+	if err := vrows.Err(); err != nil {
+		return nil, err
+	}
+
+	irows, err := r.db.QueryContext(ctx,
+		`SELECT product_id, url, alt FROM product_images WHERE product_id = ANY($1) ORDER BY position`, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer irows.Close()
+	for irows.Next() {
+		var id string
+		var img Image
+		if err := irows.Scan(&id, &img.URL, &img.Alt); err != nil {
+			return nil, err
+		}
+		products[index[id]].Images = append(products[index[id]].Images, img)
+	}
+	return products, irows.Err()
+}
+
+func (r *postgresRepository) ListCategories(ctx context.Context) ([]Category, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT slug, name FROM categories ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	categories := []Category{}
+	for rows.Next() {
+		var c Category
+		if err := rows.Scan(&c.Slug, &c.Name); err != nil {
+			return nil, err
+		}
+		categories = append(categories, c)
+	}
+	return categories, rows.Err()
 }

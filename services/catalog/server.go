@@ -3,13 +3,17 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 
 	"github.com/akash1723tripathi/go-microservices/catalog/pb"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/reflection"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type grpcServer struct {
@@ -28,62 +32,138 @@ func ListenGRPC(s Service, port int) error {
 	return serv.Serve(lis)
 }
 
-func (s *grpcServer) PostProduct(ctx context.Context, r *pb.PostProductRequest) (*pb.PostProductResponse, error) {
-	p, err := s.service.PostProduct(ctx, r.Name, r.Description, r.Price)
-	if err != nil {
-		log.Println(err)
-		return nil, err
+// toStatus maps domain errors to gRPC codes. Unknown errors are logged and
+// returned as Internal without details.
+func toStatus(err error) error {
+	switch {
+	case errors.Is(err, ErrInvalidInput), errors.Is(err, ErrUnknownCategory):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, ErrSlugTaken):
+		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
+	default:
+		log.Printf("catalog: internal error: %v", err)
+		return status.Error(codes.Internal, "internal error")
 	}
-	return &pb.PostProductResponse{Product: &pb.Product{
+}
+
+func (s *grpcServer) CreateProduct(ctx context.Context, r *pb.CreateProductRequest) (*pb.Product, error) {
+	p, err := s.service.CreateProduct(ctx, NewProduct{
+		Slug:        r.GetSlug(),
+		Name:        r.GetName(),
+		Description: r.GetDescription(),
+		Color:       r.GetColor(),
+		Category:    r.GetCategory(),
+		PriceCents:  r.GetPriceCents(),
+		Variants:    variantsFromProto(r.GetVariants()),
+		Images:      imagesFromProto(r.GetImages()),
+	})
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return toProto(*p), nil
+}
+
+func (s *grpcServer) GetProduct(ctx context.Context, r *pb.GetProductRequest) (*pb.Product, error) {
+	var p *Product
+	var err error
+	switch key := r.GetKey().(type) {
+	case *pb.GetProductRequest_Id:
+		p, err = s.service.GetProduct(ctx, key.Id)
+	case *pb.GetProductRequest_Slug:
+		p, err = s.service.GetProductBySlug(ctx, key.Slug)
+	default:
+		return nil, status.Error(codes.InvalidArgument, "id or slug is required")
+	}
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return toProto(*p), nil
+}
+
+func (s *grpcServer) ListProducts(ctx context.Context, r *pb.ListProductsRequest) (*pb.ListProductsResponse, error) {
+	products, err := s.service.ListProducts(ctx, ListFilter{
+		IDs:      r.GetIds(),
+		Category: r.GetCategory(),
+		Query:    r.GetQuery(),
+		Skip:     r.GetSkip(),
+		Take:     r.GetTake(),
+	})
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	out := make([]*pb.Product, 0, len(products))
+	for _, p := range products {
+		out = append(out, toProto(p))
+	}
+	return &pb.ListProductsResponse{Products: out}, nil
+}
+
+func (s *grpcServer) ListCategories(ctx context.Context, _ *pb.ListCategoriesRequest) (*pb.ListCategoriesResponse, error) {
+	categories, err := s.service.ListCategories(ctx)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	out := make([]*pb.Category, 0, len(categories))
+	for _, c := range categories {
+		out = append(out, &pb.Category{Slug: c.Slug, Name: c.Name})
+	}
+	return &pb.ListCategoriesResponse{Categories: out}, nil
+}
+
+func toProto(p Product) *pb.Product {
+	variants := make([]*pb.Variant, 0, len(p.Variants))
+	for _, v := range p.Variants {
+		variants = append(variants, &pb.Variant{Sku: v.SKU, Size: v.Size, Stock: v.Stock})
+	}
+	images := make([]*pb.Image, 0, len(p.Images))
+	for _, img := range p.Images {
+		images = append(images, &pb.Image{Url: img.URL, Alt: img.Alt})
+	}
+	return &pb.Product{
 		Id:          p.ID,
+		Slug:        p.Slug,
 		Name:        p.Name,
 		Description: p.Description,
-		Price:       p.Price,
-	}}, nil
+		Color:       p.Color,
+		Category:    p.Category,
+		PriceCents:  p.PriceCents,
+		Currency:    p.Currency,
+		Variants:    variants,
+		Images:      images,
+		CreatedAt:   timestamppb.New(p.CreatedAt),
+	}
 }
 
-func (s *grpcServer) GetProduct(ctx context.Context, r *pb.GetProductRequest) (*pb.GetProductResponse, error) {
-	p, err := s.service.GetProduct(ctx, r.Id)
-	if err != nil {
-		log.Println(err)
-		return nil, err
+func fromProto(p *pb.Product) Product {
+	return Product{
+		ID:          p.GetId(),
+		Slug:        p.GetSlug(),
+		Name:        p.GetName(),
+		Description: p.GetDescription(),
+		Color:       p.GetColor(),
+		Category:    p.GetCategory(),
+		PriceCents:  p.GetPriceCents(),
+		Currency:    p.GetCurrency(),
+		Variants:    variantsFromProto(p.GetVariants()),
+		Images:      imagesFromProto(p.GetImages()),
+		CreatedAt:   p.GetCreatedAt().AsTime(),
 	}
-	return &pb.GetProductResponse{
-		Product: &pb.Product{
-			Id:          p.ID,
-			Name:        p.Name,
-			Description: p.Description,
-			Price:       p.Price,
-		},
-	}, nil
 }
 
-func (s *grpcServer) GetProducts(ctx context.Context, r *pb.GetProductsRequest) (*pb.GetProductsResponse, error) {
-	var res []Product
-	var err error
-	if r.Query != "" {
-		res, err = s.service.SearchProducts(ctx, r.Query, r.Skip, r.Take)
-	} else if len(r.Ids) != 0 {
-		res, err = s.service.GetProductsByIDs(ctx, r.Ids)
-	} else {
-		res, err = s.service.GetProducts(ctx, r.Skip, r.Take)
+func variantsFromProto(vs []*pb.Variant) []Variant {
+	out := make([]Variant, 0, len(vs))
+	for _, v := range vs {
+		out = append(out, Variant{SKU: v.GetSku(), Size: v.GetSize(), Stock: v.GetStock()})
 	}
-	if err != nil {
-		log.Println(err)
-		return nil, err
-	}
+	return out
+}
 
-	products := []*pb.Product{}
-	for _, p := range res {
-		products = append(
-			products,
-			&pb.Product{
-				Id:          p.ID,
-				Name:        p.Name,
-				Description: p.Description,
-				Price:       p.Price,
-			},
-		)
+func imagesFromProto(is []*pb.Image) []Image {
+	out := make([]Image, 0, len(is))
+	for _, img := range is {
+		out = append(out, Image{URL: img.GetUrl(), Alt: img.GetAlt()})
 	}
-	return &pb.GetProductsResponse{Products: products}, nil
+	return out
 }

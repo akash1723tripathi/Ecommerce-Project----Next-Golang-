@@ -1,49 +1,80 @@
 syntax = "proto3";
 package pb;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/akash1723tripathi/go-microservices/catalog/pb";
+
+message Category {
+    string slug = 1;
+    string name = 2;
+}
+
+// One size of a product, with its own stock.
+message Variant {
+    string sku = 1;
+    double size = 2; // US size, half steps
+    int32 stock = 3;
+}
+
+message Image {
+    string url = 1;
+    string alt = 2;
+}
 
 message Product {
     string id = 1;
+    string slug = 2;
+    string name = 3;
+    string description = 4;
+    string color = 5;
+    string category = 6;
+    int64 price_cents = 7; // integer cents, never floats, for money
+    string currency = 8;
+    repeated Variant variants = 9;
+    repeated Image images = 10;
+    google.protobuf.Timestamp created_at = 11;
+}
+
+message CreateProductRequest {
+    string slug = 1; // optional, derived from name
     string name = 2;
     string description = 3;
-    double price = 4;
-}
-
-message PostProductRequest {
-    string name = 1;
-    string description = 2;
-    double price = 3;
-}
-
-message PostProductResponse {
-    Product product = 1;
+    string color = 4;
+    string category = 5;
+    int64 price_cents = 6;
+    repeated Variant variants = 7; // sku is ignored and generated
+    repeated Image images = 8;
 }
 
 message GetProductRequest {
-    string id = 1;
+    oneof key {
+        string id = 1;
+        string slug = 2;
+    }
 }
 
-message GetProductResponse {
-    Product product = 1;
-}
-
-message GetProductsRequest {
+message ListProductsRequest {
     uint64 skip = 1;
     uint64 take = 2;
     repeated string ids = 3;
     string query = 4;
+    string category = 5;
 }
 
-message GetProductsResponse {
+message ListProductsResponse {
     repeated Product products = 1;
 }
 
+message ListCategoriesRequest {}
+
+message ListCategoriesResponse {
+    repeated Category categories = 1;
+}
+
 service CatalogService {
-    rpc PostProduct (PostProductRequest) returns (PostProductResponse) {
-    }
-    rpc GetProduct (GetProductRequest) returns (GetProductResponse) {
-    }
-    rpc GetProducts (GetProductsRequest) returns (GetProductsResponse) {
-    }
+    rpc CreateProduct (CreateProductRequest) returns (Product);
+    rpc GetProduct (GetProductRequest) returns (Product);
+    rpc ListProducts (ListProductsRequest) returns (ListProductsResponse);
+    rpc ListCategories (ListCategoriesRequest) returns (ListCategoriesResponse);
 }
