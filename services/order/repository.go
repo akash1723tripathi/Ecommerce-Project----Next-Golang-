@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -12,9 +13,12 @@ var ErrNotFound = errors.New("order not found")
 
 type Repository interface {
 	Close()
-	PutOrder(context.Context, Order) error
-	GetOrderByID(context.Context, string) (*Order, error)
-	ListOrdersByAccountID(context.Context, string, uint64, uint64) ([]Order, error)
+	PutOrder(ctx context.Context, o Order) error
+	GetOrderByID(ctx context.Context, id string) (*Order, error)
+	ListOrdersByAccountID(ctx context.Context, accountID string, skip, take uint64) ([]Order, error)
+	// UpdateStatus changes the status only if it is still `from`; it reports
+	// whether a row was updated.
+	UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time) (bool, error)
 }
 
 type postgresRepository struct{ db *sql.DB }
@@ -39,12 +43,18 @@ func (r *postgresRepository) PutOrder(ctx context.Context, o Order) error {
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO orders(id, account_id, created_at, total_price) VALUES ($1,$2,$3,$4)`, o.ID, o.AccountID, o.CreatedAt, o.TotalPrice)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO orders (id, account_id, status, total_cents, currency, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		o.ID, o.AccountID, o.Status, o.TotalCents, o.Currency, o.CreatedAt, o.UpdatedAt)
 	if err != nil {
 		return err
 	}
-	for _, p := range o.Products {
-		_, err = tx.ExecContext(ctx, `INSERT INTO order_products(order_id, product_id, name, description, price, quantity) VALUES ($1,$2,$3,$4,$5,$6)`, o.ID, p.ID, p.Name, p.Description, p.Price, p.Quantity)
+	for _, l := range o.Lines {
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO order_lines (order_id, sku, product_id, name, size, unit_price_cents, quantity)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			o.ID, l.SKU, l.ProductID, l.Name, l.Size, l.UnitPriceCents, l.Quantity)
 		if err != nil {
 			return err
 		}
@@ -52,17 +62,18 @@ func (r *postgresRepository) PutOrder(ctx context.Context, o Order) error {
 	return tx.Commit()
 }
 
-const orderSelect = `SELECT o.id, o.account_id, o.created_at, o.total_price,
- op.product_id, op.name, op.description, op.price, op.quantity
- FROM orders o JOIN order_products op ON op.order_id = o.id`
+const orderSelect = `SELECT o.id, o.account_id, o.status, o.total_cents, o.currency, o.created_at, o.updated_at,
+ l.sku, l.product_id, l.name, l.size, l.unit_price_cents, l.quantity
+ FROM orders o JOIN order_lines l ON l.order_id = o.id`
 
 func scanOrders(rows *sql.Rows) ([]Order, error) {
 	byID := make(map[string]int)
 	orders := make([]Order, 0)
 	for rows.Next() {
 		var o Order
-		var p OrderedProduct
-		if err := rows.Scan(&o.ID, &o.AccountID, &o.CreatedAt, &o.TotalPrice, &p.ID, &p.Name, &p.Description, &p.Price, &p.Quantity); err != nil {
+		var l Line
+		if err := rows.Scan(&o.ID, &o.AccountID, &o.Status, &o.TotalCents, &o.Currency, &o.CreatedAt, &o.UpdatedAt,
+			&l.SKU, &l.ProductID, &l.Name, &l.Size, &l.UnitPriceCents, &l.Quantity); err != nil {
 			return nil, err
 		}
 		idx, ok := byID[o.ID]
@@ -71,13 +82,13 @@ func scanOrders(rows *sql.Rows) ([]Order, error) {
 			byID[o.ID] = idx
 			orders = append(orders, o)
 		}
-		orders[idx].Products = append(orders[idx].Products, p)
+		orders[idx].Lines = append(orders[idx].Lines, l)
 	}
 	return orders, rows.Err()
 }
 
 func (r *postgresRepository) GetOrderByID(ctx context.Context, id string) (*Order, error) {
-	rows, err := r.db.QueryContext(ctx, orderSelect+` WHERE o.id=$1 ORDER BY op.product_id`, id)
+	rows, err := r.db.QueryContext(ctx, orderSelect+` WHERE o.id = $1 ORDER BY l.sku`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -93,10 +104,22 @@ func (r *postgresRepository) GetOrderByID(ctx context.Context, id string) (*Orde
 }
 
 func (r *postgresRepository) ListOrdersByAccountID(ctx context.Context, accountID string, skip, take uint64) ([]Order, error) {
-	rows, err := r.db.QueryContext(ctx, orderSelect+` WHERE o.id IN (SELECT id FROM orders WHERE account_id=$1 ORDER BY created_at DESC OFFSET $2 LIMIT $3) ORDER BY o.created_at DESC, op.product_id`, accountID, skip, take)
+	rows, err := r.db.QueryContext(ctx, orderSelect+`
+		WHERE o.id IN (SELECT id FROM orders WHERE account_id = $1 ORDER BY created_at DESC OFFSET $2 LIMIT $3)
+		ORDER BY o.created_at DESC, o.id, l.sku`, accountID, skip, take)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	return scanOrders(rows)
+}
+
+func (r *postgresRepository) UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE orders SET status = $3, updated_at = $4 WHERE id = $1 AND status = $2`, id, from, to, at)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }

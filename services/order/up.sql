@@ -1,16 +1,24 @@
+-- Orders. Money is integer cents; each line is one size (SKU) with the name
+-- and price captured when the order was placed.
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'paid', 'shipped', 'delivered', 'cancelled')),
+  total_cents BIGINT NOT NULL CHECK (total_cents >= 0),
+  currency CHAR(3) NOT NULL,
   created_at TIMESTAMPTZ NOT NULL,
-  total_price DOUBLE PRECISION NOT NULL CHECK (total_price >= 0)
+  updated_at TIMESTAMPTZ NOT NULL
 );
-CREATE TABLE IF NOT EXISTS order_products (
+CREATE INDEX IF NOT EXISTS orders_account_created_idx ON orders (account_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS order_lines (
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sku TEXT NOT NULL,
   product_id TEXT NOT NULL,
   name TEXT NOT NULL,
-  description TEXT NOT NULL,
-  price DOUBLE PRECISION NOT NULL CHECK (price >= 0),
+  size NUMERIC(3,1) NOT NULL,
+  unit_price_cents BIGINT NOT NULL CHECK (unit_price_cents >= 0),
   quantity INTEGER NOT NULL CHECK (quantity > 0),
-  PRIMARY KEY (order_id, product_id)
+  PRIMARY KEY (order_id, sku)
 );
-CREATE INDEX IF NOT EXISTS orders_account_created_idx ON orders(account_id, created_at DESC);

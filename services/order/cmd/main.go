@@ -35,11 +35,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer accounts.Close()
-	products, err := catalog.NewClient(cfg.CatalogURL)
+	stock, err := catalog.NewClient(cfg.CatalogURL)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer products.Close()
+	defer stock.Close()
 	log.Println("Listening on port 8080...")
-	log.Fatal(order.ListenGRPC(order.NewService(r, accounts, products), 8080))
+	log.Fatal(order.ListenGRPC(order.NewService(r, accounts, stock), 8080))
 }

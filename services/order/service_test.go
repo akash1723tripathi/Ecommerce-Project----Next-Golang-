@@ -2,7 +2,9 @@ package order
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/akash1723tripathi/go-microservices/account"
 	"github.com/akash1723tripathi/go-microservices/catalog"
@@ -14,57 +16,181 @@ func (a accountVerifier) GetAccount(context.Context, string) (*account.Account, 
 	return &account.Account{ID: "a"}, a.err
 }
 
-type productVerifier struct {
-	products []catalog.Product
-	err      error
+// fakeStock prices every SKU from a table and records reserve/release calls.
+type fakeStock struct {
+	prices     map[string]int64
+	reserveErr error
+	releaseErr error
+	reserved   []string // order IDs
+	released   []string
 }
 
-func (p productVerifier) GetProductsByIDs(context.Context, []string) ([]catalog.Product, error) {
-	return p.products, p.err
-}
-
-type orderRepository struct{ saved *Order }
-
-func (r *orderRepository) Close()                                               {}
-func (r *orderRepository) PutOrder(_ context.Context, o Order) error            { r.saved = &o; return nil }
-func (r *orderRepository) GetOrderByID(context.Context, string) (*Order, error) { return r.saved, nil }
-func (r *orderRepository) ListOrdersByAccountID(context.Context, string, uint64, uint64) ([]Order, error) {
-	if r.saved == nil {
-		return nil, nil
+func (f *fakeStock) ReserveStock(_ context.Context, orderID string, lines []catalog.StockLine) ([]catalog.ReservedLine, error) {
+	if f.reserveErr != nil {
+		return nil, f.reserveErr
 	}
-	return []Order{*r.saved}, nil
+	f.reserved = append(f.reserved, orderID)
+	out := make([]catalog.ReservedLine, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, catalog.ReservedLine{SKU: l.SKU, ProductID: "p-" + l.SKU, Name: "Shoe " + l.SKU, Size: 9,
+			UnitPriceCents: f.prices[l.SKU], Currency: "USD", Quantity: l.Quantity})
+	}
+	return out, nil
 }
 
-func TestPostOrderCalculatesTotalAndSnapshotsProducts(t *testing.T) {
-	repo := &orderRepository{}
-	s := NewService(repo, accountVerifier{}, productVerifier{products: []catalog.Product{{ID: "p1", Name: "Pace Runner", PriceCents: 1250}, {ID: "p2", Name: "Laces", PriceCents: 200}}})
-	o, err := s.PostOrder(context.Background(), "a", []OrderedProduct{{ID: "p1", Quantity: 2}, {ID: "p2", Quantity: 3}})
+func (f *fakeStock) ReleaseStock(_ context.Context, orderID string) (bool, error) {
+	f.released = append(f.released, orderID)
+	return true, f.releaseErr
+}
+
+type memRepo struct {
+	orders  map[string]Order
+	putErr  error
+	lostCAS bool // simulate another writer winning the status update
+}
+
+func newMemRepo() *memRepo { return &memRepo{orders: map[string]Order{}} }
+
+func (r *memRepo) Close() {}
+func (r *memRepo) PutOrder(_ context.Context, o Order) error {
+	if r.putErr != nil {
+		return r.putErr
+	}
+	r.orders[o.ID] = o
+	return nil
+}
+func (r *memRepo) GetOrderByID(_ context.Context, id string) (*Order, error) {
+	o, ok := r.orders[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &o, nil
+}
+func (r *memRepo) ListOrdersByAccountID(context.Context, string, uint64, uint64) ([]Order, error) {
+	return nil, nil
+}
+func (r *memRepo) UpdateStatus(_ context.Context, id string, from, to Status, at time.Time) (bool, error) {
+	o := r.orders[id]
+	if r.lostCAS || o.Status != from {
+		return false, nil
+	}
+	o.Status, o.UpdatedAt = to, at
+	r.orders[id] = o
+	return true, nil
+}
+
+func TestPlaceOrderTotalsInCents(t *testing.T) {
+	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 13999, "B-8.5": 11900}}
+	s := NewService(repo, accountVerifier{}, stock)
+	o, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 2}, {SKU: "B-8.5", Quantity: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.TotalPrice != 31 {
-		t.Fatalf("total = %v, want 31", o.TotalPrice)
+	if o.TotalCents != 39898 || o.Status != StatusPending || o.Currency != "USD" || len(o.Lines) != 2 {
+		t.Fatalf("unexpected order %+v", o)
 	}
-	if len(o.Products) != 2 || o.Products[0].Name != "Pace Runner" || o.Products[0].Quantity != 2 {
-		t.Fatalf("unexpected products: %+v", o.Products)
-	}
-	if repo.saved == nil || repo.saved.ID != o.ID {
-		t.Fatal("order was not persisted")
+	if _, ok := repo.orders[o.ID]; !ok || len(stock.reserved) != 1 || stock.reserved[0] != o.ID {
+		t.Fatal("order must be saved and its stock reserved under the same id")
 	}
 }
 
-func TestPostOrderRejectsInvalidQuantity(t *testing.T) {
-	s := NewService(&orderRepository{}, accountVerifier{}, productVerifier{})
-	_, err := s.PostOrder(context.Background(), "a", []OrderedProduct{{ID: "p1", Quantity: 0}})
-	if err != ErrInvalidParameter {
-		t.Fatalf("err = %v, want ErrInvalidParameter", err)
+func TestPlaceOrderReleasesStockWhenSaveFails(t *testing.T) {
+	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 100}}
+	repo.putErr = errors.New("disk full")
+	s := NewService(repo, accountVerifier{}, stock)
+	if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}); err == nil {
+		t.Fatal("expected an error")
+	}
+	if len(stock.released) != 1 || stock.released[0] != stock.reserved[0] {
+		t.Fatalf("stock must be released after a failed save: %+v", stock)
 	}
 }
 
-func TestPostOrderRejectsMissingProduct(t *testing.T) {
-	s := NewService(&orderRepository{}, accountVerifier{}, productVerifier{products: []catalog.Product{}})
-	_, err := s.PostOrder(context.Background(), "a", []OrderedProduct{{ID: "missing", Quantity: 1}})
-	if err != ErrProductNotFound {
-		t.Fatalf("err = %v, want ErrProductNotFound", err)
+func TestPlaceOrderValidation(t *testing.T) {
+	s := NewService(newMemRepo(), accountVerifier{}, &fakeStock{})
+	for name, lines := range map[string][]LineRequest{
+		"empty":     nil,
+		"zero":      {{SKU: "A", Quantity: 0}},
+		"too many":  {{SKU: "A", Quantity: maxLineQuantity + 1}},
+		"duplicate": {{SKU: "A", Quantity: 1}, {SKU: "A", Quantity: 2}},
+		"blank":     {{SKU: "", Quantity: 1}},
+	} {
+		if _, err := s.PlaceOrder(context.Background(), "a", lines); !errors.Is(err, ErrInvalidParameter) {
+			t.Errorf("%s: want ErrInvalidParameter, got %v", name, err)
+		}
+	}
+	stockErr := errors.New("out of stock")
+	s = NewService(newMemRepo(), accountVerifier{}, &fakeStock{reserveErr: stockErr})
+	if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A", Quantity: 1}}); !errors.Is(err, stockErr) {
+		t.Fatalf("stock errors must pass through, got %v", err)
+	}
+}
+
+func placed(t *testing.T) (Service, *memRepo, *fakeStock, *Order) {
+	t.Helper()
+	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 100}}
+	s := NewService(repo, accountVerifier{}, stock)
+	o, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, repo, stock, o
+}
+
+func TestStatusLifecycle(t *testing.T) {
+	s, _, stock, o := placed(t)
+	ctx := context.Background()
+	for _, step := range []Status{StatusPaid, StatusShipped, StatusDelivered} {
+		got, err := s.UpdateStatus(ctx, o.ID, step, false)
+		if err != nil || got.Status != step {
+			t.Fatalf("-> %s: %+v, %v", step, got, err)
+		}
+	}
+	if _, err := s.UpdateStatus(ctx, o.ID, StatusCancelled, false); !errors.Is(err, ErrInvalidTransition) {
+		t.Fatalf("delivered orders cannot be cancelled: %v", err)
+	}
+	if _, err := s.UpdateStatus(ctx, o.ID, "lost", false); !errors.Is(err, ErrInvalidParameter) {
+		t.Fatalf("unknown status: %v", err)
+	}
+	if len(stock.released) != 0 {
+		t.Fatal("no stock should be released on the happy path")
+	}
+}
+
+func TestCustomerCancelReleasesStock(t *testing.T) {
+	s, _, stock, o := placed(t)
+	ctx := context.Background()
+	if _, err := s.UpdateStatus(ctx, o.ID, StatusPaid, true); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("customers cannot mark orders paid: %v", err)
+	}
+	got, err := s.UpdateStatus(ctx, o.ID, StatusCancelled, true)
+	if err != nil || got.Status != StatusCancelled || len(stock.released) != 1 {
+		t.Fatalf("cancel: %+v, %v, released=%v", got, err, stock.released)
+	}
+	// Cancelling again is a safe retry of the release.
+	if _, err := s.UpdateStatus(ctx, o.ID, StatusCancelled, true); err != nil || len(stock.released) != 2 {
+		t.Fatalf("repeat cancel: %v, released=%v", err, stock.released)
+	}
+}
+
+func TestCustomerCannotCancelPaidOrder(t *testing.T) {
+	s, _, _, o := placed(t)
+	ctx := context.Background()
+	if _, err := s.UpdateStatus(ctx, o.ID, StatusPaid, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateStatus(ctx, o.ID, StatusCancelled, true); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("want ErrNotAllowed, got %v", err)
+	}
+	if _, err := s.UpdateStatus(ctx, o.ID, StatusCancelled, false); err != nil {
+		t.Fatalf("admins can cancel paid orders: %v", err)
+	}
+}
+
+func TestConcurrentStatusUpdateIsRejected(t *testing.T) {
+	s, repo, _, o := placed(t)
+	repo.lostCAS = true
+	if _, err := s.UpdateStatus(context.Background(), o.ID, StatusPaid, false); !errors.Is(err, ErrConcurrentUpdate) {
+		t.Fatalf("want ErrConcurrentUpdate, got %v", err)
 	}
 }

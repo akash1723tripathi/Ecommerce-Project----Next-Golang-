@@ -32,13 +32,19 @@ func ListenGRPC(s Service, port int) error {
 }
 
 // toStatus maps domain errors to gRPC codes. Status errors coming back from the
-// account and catalog services pass through unchanged.
+// account and catalog services (e.g. out of stock) pass through unchanged.
 func toStatus(err error) error {
 	switch {
 	case errors.Is(err, ErrInvalidParameter):
 		return status.Error(codes.InvalidArgument, err.Error())
-	case errors.Is(err, ErrProductNotFound), errors.Is(err, ErrNotFound), errors.Is(err, ErrAccountNotFound):
+	case errors.Is(err, ErrNotFound):
 		return status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, ErrInvalidTransition):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, ErrNotAllowed):
+		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.Is(err, ErrConcurrentUpdate):
+		return status.Error(codes.Aborted, err.Error())
 	}
 	if _, ok := status.FromError(err); ok {
 		return err
@@ -48,41 +54,76 @@ func toStatus(err error) error {
 }
 
 func toProto(o Order) *pb.Order {
-	ps := make([]*pb.OrderedProduct, 0, len(o.Products))
-	for _, p := range o.Products {
-		ps = append(ps, &pb.OrderedProduct{Id: p.ID, Name: p.Name, Description: p.Description, Price: p.Price, Quantity: p.Quantity})
+	lines := make([]*pb.OrderLine, 0, len(o.Lines))
+	for _, l := range o.Lines {
+		lines = append(lines, &pb.OrderLine{Sku: l.SKU, ProductId: l.ProductID, Name: l.Name, Size: l.Size,
+			UnitPriceCents: l.UnitPriceCents, Quantity: l.Quantity})
 	}
-	return &pb.Order{Id: o.ID, AccountId: o.AccountID, CreatedAt: timestamppb.New(o.CreatedAt), TotalPrice: o.TotalPrice, Products: ps}
-}
-func fromProto(ps []*pb.OrderedProduct) []OrderedProduct {
-	out := make([]OrderedProduct, 0, len(ps))
-	for _, p := range ps {
-		out = append(out, OrderedProduct{ID: p.GetId(), Quantity: p.GetQuantity()})
+	return &pb.Order{
+		Id:         o.ID,
+		AccountId:  o.AccountID,
+		Status:     string(o.Status),
+		TotalCents: o.TotalCents,
+		Currency:   o.Currency,
+		Lines:      lines,
+		CreatedAt:  timestamppb.New(o.CreatedAt),
+		UpdatedAt:  timestamppb.New(o.UpdatedAt),
 	}
-	return out
 }
-func (s *grpcServer) PostOrder(ctx context.Context, r *pb.PostOrderRequest) (*pb.PostOrderResponse, error) {
-	o, err := s.service.PostOrder(ctx, r.GetAccountId(), fromProto(r.GetProducts()))
+
+func fromProto(p *pb.Order) *Order {
+	o := &Order{
+		ID:         p.GetId(),
+		AccountID:  p.GetAccountId(),
+		Status:     Status(p.GetStatus()),
+		TotalCents: p.GetTotalCents(),
+		Currency:   p.GetCurrency(),
+		CreatedAt:  p.GetCreatedAt().AsTime(),
+		UpdatedAt:  p.GetUpdatedAt().AsTime(),
+	}
+	for _, l := range p.GetLines() {
+		o.Lines = append(o.Lines, Line{SKU: l.GetSku(), ProductID: l.GetProductId(), Name: l.GetName(), Size: l.GetSize(),
+			UnitPriceCents: l.GetUnitPriceCents(), Quantity: l.GetQuantity()})
+	}
+	return o
+}
+
+func (s *grpcServer) PlaceOrder(ctx context.Context, r *pb.PlaceOrderRequest) (*pb.Order, error) {
+	lines := make([]LineRequest, 0, len(r.GetLines()))
+	for _, l := range r.GetLines() {
+		lines = append(lines, LineRequest{SKU: l.GetSku(), Quantity: l.GetQuantity()})
+	}
+	o, err := s.service.PlaceOrder(ctx, r.GetAccountId(), lines)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &pb.PostOrderResponse{Order: toProto(*o)}, nil
+	return toProto(*o), nil
 }
-func (s *grpcServer) GetOrder(ctx context.Context, r *pb.GetOrderRequest) (*pb.GetOrderResponse, error) {
+
+func (s *grpcServer) GetOrder(ctx context.Context, r *pb.GetOrderRequest) (*pb.Order, error) {
 	o, err := s.service.GetOrder(ctx, r.GetId())
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &pb.GetOrderResponse{Order: toProto(*o)}, nil
+	return toProto(*o), nil
 }
+
 func (s *grpcServer) GetOrders(ctx context.Context, r *pb.GetOrdersRequest) (*pb.GetOrdersResponse, error) {
-	os, err := s.service.GetOrders(ctx, r.GetAccountId(), r.GetSkip(), r.GetTake())
+	orders, err := s.service.GetOrders(ctx, r.GetAccountId(), r.GetSkip(), r.GetTake())
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	out := make([]*pb.Order, 0, len(os))
-	for _, o := range os {
+	out := make([]*pb.Order, 0, len(orders))
+	for _, o := range orders {
 		out = append(out, toProto(o))
 	}
 	return &pb.GetOrdersResponse{Orders: out}, nil
+}
+
+func (s *grpcServer) UpdateStatus(ctx context.Context, r *pb.UpdateStatusRequest) (*pb.Order, error) {
+	o, err := s.service.UpdateStatus(ctx, r.GetId(), Status(r.GetStatus()), r.GetByCustomer())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return toProto(*o), nil
 }
