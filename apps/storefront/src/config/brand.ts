@@ -15,28 +15,28 @@
 
 export const brandConfig = {
 	/** Site name used in titles, metadata, and headers */
-	siteName: "Saleor Store",
+	siteName: "Stride",
 
 	/** Legal entity name for copyright notices */
-	copyrightHolder: "Saleor Store",
+	copyrightHolder: "Stride",
 
 	/** Organization name for structured data (JSON-LD) */
-	organizationName: "Saleor Store",
+	organizationName: "Stride",
 
 	/** Default brand name for products without a brand */
-	defaultBrand: "Saleor Store",
+	defaultBrand: "Stride",
 
 	/** Tagline/description for the store */
-	tagline: "Discover our collection.",
+	tagline: "Sneakers built for the everyday stride.",
 
 	/** Homepage meta description */
-	description: "Shop our collection.",
+	description: "Stride — sneakers for running, the court and the street.",
 
 	/** Logo aria-label for accessibility */
-	logoAriaLabel: "Store",
+	logoAriaLabel: "Stride",
 
 	/** Title template - %s will be replaced with page title */
-	titleTemplate: "%s | Saleor Store",
+	titleTemplate: "%s | Stride",
 
 	/** Social media handles */
 	social: {

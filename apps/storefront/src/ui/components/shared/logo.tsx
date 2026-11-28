@@ -9,6 +9,8 @@
  * <Logo className="h-7 w-auto" inverted />
  */
 
+import { brandConfig } from "@/config/brand";
+
 interface LogoProps {
 	className?: string;
 	/** Accessible label for the logo */
@@ -17,7 +19,7 @@ interface LogoProps {
 	inverted?: boolean;
 }
 
-export const Logo = ({ className, ariaLabel = "Paper by Saleor", inverted = false }: LogoProps) => {
+export const Logo = ({ className, ariaLabel = brandConfig.logoAriaLabel, inverted = false }: LogoProps) => {
 	const src = inverted ? "/logo-dark.svg" : "/logo.svg";
 
 	return (
