@@ -1,0 +1,50 @@
+fragment OrderDetails on Order {
+	id
+	number
+	created
+	total {
+		gross {
+			amount
+			currency
+		}
+	}
+	lines {
+		id
+		variant {
+			id
+			name
+			translation(languageCode: $languageCode) {
+				name
+			}
+			product {
+				id
+				name
+				description
+				slug
+				translation(languageCode: $languageCode) {
+					name
+				}
+				thumbnail(size: 256, sizeRounding: UP, format: WEBP) {
+					url
+					alt
+				}
+				category {
+					id
+					name
+				}
+			}
+			pricing {
+				price {
+					gross {
+						amount
+						currency
+					}
+				}
+			}
+		}
+		quantity
+	}
+	status
+	statusDisplay
+	paymentStatus
+}
