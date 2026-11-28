@@ -3,6 +3,15 @@ import { DefaultChannelSlug } from "@/app/config";
 import { getStaticStorefrontChannelSlugs, isAllowedStorefrontChannel } from "@/config/channels";
 import { getDefaultLocaleSlug, isLocaleSlug, isStorefrontLocaleSlug } from "@/config/locale";
 import { BROWSE_LOCALE_COOKIE, getBrowseLocaleCookieOptions } from "@/lib/browse-locale";
+import { isGoBackend } from "@/lib/go-backend/gateway";
+import {
+	clearSessionCookies,
+	goAuthCookieNames,
+	needsRefresh,
+	refreshGoSession,
+	writeSessionCookies,
+	type GoSession,
+} from "@/lib/go-backend/session";
 import { buildStorefrontPath } from "@/lib/storefront-path";
 
 const RESERVED_ROOT_SEGMENTS = new Set([
@@ -36,7 +45,7 @@ function withBrowseLocaleCookie(request: NextRequest, response: NextResponse, lo
 	return response;
 }
 
-export function middleware(request: NextRequest) {
+function route(request: NextRequest): NextResponse {
 	const { pathname } = request.nextUrl;
 
 	if (
@@ -105,6 +114,50 @@ export function middleware(request: NextRequest) {
 	return NextResponse.next();
 }
 
+type SessionChange = { kind: "refreshed"; session: GoSession } | { kind: "signed-out" } | null;
+
+/**
+ * Stride (Go backend): keep the session fresh before anything renders. Pages
+ * cannot write cookies while rendering, so the access token is refreshed here,
+ * where the response can carry the new cookies and the request can be updated
+ * so this very render already sees the new token.
+ */
+async function refreshGoSessionIfNeeded(request: NextRequest): Promise<SessionChange> {
+	if (!isGoBackend()) return null;
+	const names = goAuthCookieNames();
+	const refreshToken = request.cookies.get(names.refresh)?.value;
+	if (!refreshToken || !needsRefresh(request.cookies.get(names.access)?.value)) return null;
+
+	const result = await refreshGoSession(decodeURIComponent(refreshToken));
+	if (result.ok) {
+		request.cookies.set(names.access, result.session.accessToken);
+		request.cookies.set(names.refresh, result.session.refreshToken);
+		return { kind: "refreshed", session: result.session };
+	}
+	if (result.signedOut) {
+		request.cookies.delete(names.access);
+		request.cookies.delete(names.refresh);
+		return { kind: "signed-out" };
+	}
+	return null;
+}
+
+export async function middleware(request: NextRequest) {
+	const change = await refreshGoSessionIfNeeded(request);
+	const routed = route(request);
+	if (!change) return routed;
+
+	// Forward the updated cookies to this request's render (only for pass-through responses).
+	const response =
+		routed.headers.get("x-middleware-next") === "1"
+			? NextResponse.next({ request: { headers: request.headers } })
+			: routed;
+	routed.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+	if (change.kind === "refreshed") writeSessionCookies(response.cookies, change.session);
+	else clearSessionCookies(response.cookies);
+	return response;
+}
+
 export const config = {
 	/**
 	 * Vercel bills an Edge Middleware invocation for every matched request, including the
@@ -119,5 +172,6 @@ export const config = {
 	 * The equivalent guards at the top of `middleware()` stay as a backstop for runtimes
 	 * that apply the matcher differently (self-hosted, `next start`).
 	 */
-	matcher: ["/((?!api/|api$|checkout/|checkout$|order/|order$|_next/|.*\\.[\\w]+$).*)"],
+	// Stride: checkout and order pages are matched too, so the Go session is refreshed there.
+	matcher: ["/((?!api/|api$|_next/|.*\\.[\\w]+$).*)"],
 };
