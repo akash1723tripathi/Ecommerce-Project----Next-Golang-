@@ -48,6 +48,10 @@ Shopping: `cartCreate` → `cartAddItem(cartId, sku)` → `checkout(cartId)` (si
 checkout reserves stock in one Postgres transaction, so two shoppers can never buy the same last pair.
 Orders go `PENDING → PAID → SHIPPED → DELIVERED`, and cancelling puts the stock back.
 
+Payments use Stripe test mode: `payOrder(orderId)` returns a client secret for Stripe.js, and the order turns
+`PAID` only when a signed Stripe webhook confirms it. Unpaid orders are cancelled after 30 minutes. Out of the
+box the stack uses `stripe-mock`, so no Stripe account is needed; see `services/.env.example` for real test keys.
+
 There are no migrations yet: init scripts only run on an empty database. After pulling schema
 changes, recreate the databases with `docker compose rm -sfv catalog_db order_db && docker compose up -d`.
 
@@ -56,7 +60,7 @@ changes, recreate the databases with `docker compose rm -sfv catalog_db order_db
 1. ~~Storefront skeleton and branding (sneaker store)~~
 2. ~~Go backend moved into `services/` (history kept)~~, ~~email + password auth~~, ~~sneaker catalog on Postgres~~, ~~cart, stock reservations and order status~~
 3. Storefront wired to the Go GraphQL gateway
-4. Payments (Stripe test mode) with webhooks
+4. ~~Payments (Stripe test mode) with webhooks~~
 5. Admin panel and CMS content
 6. Events and notifications: Kafka `order.placed`, RabbitMQ email worker
 7. Observability: Prometheus metrics, Grafana dashboards

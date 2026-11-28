@@ -32,6 +32,11 @@ flowchart TD
   Gateway -->|gRPC| Order[Order Service]
   Gateway -->|gRPC| Cart[Cart Service]
   Cart --> RedisCart[(Redis carts)]
+  Gateway -->|gRPC| Payment[Payment Service]
+  Payment --> PGP[(Postgres payments)]
+  Payment -->|PaymentIntents API| Stripe[Stripe]
+  Stripe -->|signed webhook| Payment
+  Payment -->|gRPC mark paid| Order
 
   Order -->|gRPC verify user| Account
   Order -->|gRPC reserve / release stock| Catalog
@@ -77,6 +82,16 @@ For example, a `products` query is handled by the catalog service. A cache hit r
 6. The order is saved as `PENDING` with prices in cents. If saving fails, the stock is released again.
 7. The gateway deletes the cart.
 
+### Paying
+
+1. `payOrder(orderId)` asks the payment service for a Stripe PaymentIntent for the order total (idempotency key `order-<id>`, so retries never create a second one). The browser gets the client secret and publishable key for Stripe.js.
+2. Stripe.js collects the card. The browser never tells us "it worked": only Stripe can.
+3. Stripe calls `POST /webhooks/stripe` (port 8090). The signature (HMAC-SHA256 of the raw body with the endpoint secret, 5-minute window) is checked before anything is trusted.
+4. On `payment_intent.succeeded` the amount and currency are compared with the order; a mismatch is never fulfilled. Then the order is marked `PAID`. Each event ID is recorded, so Stripe's repeated deliveries are harmless; if the order service is down the webhook returns 500 and Stripe retries.
+5. Orders not paid within 30 minutes are cancelled and their stock released. If money arrives for an order that was already cancelled, it is refunded automatically.
+
+Locally, `stripe-mock` (Stripe's official API mock) stands in for Stripe, so no account is needed. To use real Stripe test mode, put your test keys in `.env` and forward webhooks with the Stripe CLI (see `.env.example`). Live keys are refused.
+
 Orders move `PENDING -> PAID -> SHIPPED -> DELIVERED`. `PENDING` and `PAID` orders can be cancelled, which releases their stock (also idempotent). Status changes are compare-and-set on the old status, so two concurrent updates cannot both apply.
 
 Planned: publish `order.placed` to Kafka through an outbox, and send emails from a RabbitMQ worker.
@@ -89,6 +104,7 @@ Planned: publish `order.placed` to Kafka through an outbox, and send emails from
 | Account Service | Account creation and account lookup | Account gRPC API; PostgreSQL accounts |
 | Catalog Service | Sneakers with sizes, stock and images; categories; full-text search and pagination | Catalog gRPC API; Redis and PostgreSQL catalog |
 | Order Service | Checkout, totals in cents, order history and status lifecycle | Order gRPC API; PostgreSQL orders |
+| Payment Service | Stripe PaymentIntents, signed webhooks, refunds for cancelled orders | Payment gRPC API + webhook HTTP; PostgreSQL payments |
 | Cart Service | Guest carts (SKU -> quantity) with expiry and limits | Cart gRPC API; Redis |
 | Inventory Consumer | React to placed orders and update stock | Kafka consumer; catalog/index update |
 | Notification Consumer | Turn order events into email tasks | Kafka consumer; RabbitMQ producer |
@@ -103,6 +119,7 @@ Planned: publish `order.placed` to Kafka through an outbox, and send emails from
 ├── catalog/                 # Catalog microservice
 ├── cart/                    # Cart microservice (Redis)
 ├── order/                   # Order microservice
+├── payment/                 # Payment microservice (Stripe)
 ├── graphql/                 # GraphQL gateway and resolvers
 │   ├── cmd/main.go          # Gateway process entry point
 │   ├── schema.graphql       # Public GraphQL contract
