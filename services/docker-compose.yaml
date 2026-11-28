@@ -17,6 +17,14 @@ services:
       DATABASE_URL: postgres://postgres:postgres@catalog_db:5432/catalog?sslmode=disable
     depends_on: [catalog_db]
     ports: ["8082:8080"]
+  cart:
+    build:
+      context: .
+      dockerfile: cart/app.dockerfile
+    environment:
+      REDIS_URL: redis://cart_db:6379/0
+    depends_on: [cart_db]
+    ports: ["8084:8080"]
   order:
     build:
       context: .
@@ -35,8 +43,9 @@ services:
       ACCOUNT_SERVICE_URL: account:8080
       CATALOG_SERVICE_URL: catalog:8080
       ORDER_SERVICE_URL: order:8080
+      CART_SERVICE_URL: cart:8080
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in services/.env (see .env.example)}
-    depends_on: [account, catalog, order]
+    depends_on: [account, catalog, order, cart]
     ports: ["8080:8080"]
   account_db:
     image: postgres:16-alpine
@@ -53,3 +62,7 @@ services:
       # Init scripts run in name order, once, on an empty database.
       - ./catalog/up.sql:/docker-entrypoint-initdb.d/01_up.sql:ro
       - ./catalog/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+  cart_db:
+    image: redis:7-alpine
+    # Append-only file so carts survive a restart; evict nothing (carts expire by TTL).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
