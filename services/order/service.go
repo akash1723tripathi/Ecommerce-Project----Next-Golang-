@@ -107,6 +107,9 @@ type Service interface {
 	// UpdateStatus moves an order along its lifecycle. byCustomer limits the
 	// change to cancelling a pending order.
 	UpdateStatus(ctx context.Context, id string, to Status, byCustomer bool) (*Order, error)
+	// ExpireUnpaid cancels orders still pending after the payment window,
+	// which puts their stock back. It returns how many were cancelled.
+	ExpireUnpaid(ctx context.Context, window time.Duration) (int, error)
 }
 
 type orderService struct {
@@ -216,6 +219,11 @@ func (s *orderService) UpdateStatus(ctx context.Context, id string, to Status, b
 	if byCustomer && !(o.Status == StatusPending && to == StatusCancelled) {
 		return nil, ErrNotAllowed
 	}
+	// Repeating a change is a no-op, so a retried "mark paid" from a payment
+	// webhook succeeds instead of failing.
+	if o.Status == to {
+		return o, nil
+	}
 	if !o.Status.CanMoveTo(to) {
 		return nil, fmt.Errorf("%w: %s -> %s", ErrInvalidTransition, o.Status, to)
 	}
@@ -236,4 +244,27 @@ func (s *orderService) UpdateStatus(ctx context.Context, id string, to Status, b
 		}
 	}
 	return o, nil
+}
+
+const expireBatch = 100
+
+func (s *orderService) ExpireUnpaid(ctx context.Context, window time.Duration) (int, error) {
+	cutoff := s.now().UTC().Add(-window)
+	ids, err := s.repository.ListPendingBefore(ctx, cutoff, expireBatch)
+	if err != nil {
+		return 0, err
+	}
+	cancelled := 0
+	for _, id := range ids {
+		_, err := s.UpdateStatus(ctx, id, StatusCancelled, false)
+		switch {
+		case err == nil:
+			cancelled++
+		case errors.Is(err, ErrConcurrentUpdate), errors.Is(err, ErrInvalidTransition):
+			// Paid (or changed) while we looked: leave it alone.
+		default:
+			log.Printf("order: expiring %s: %v", id, err)
+		}
+	}
+	return cancelled, nil
 }

@@ -19,6 +19,8 @@ type Repository interface {
 	// UpdateStatus changes the status only if it is still `from`; it reports
 	// whether a row was updated.
 	UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time) (bool, error)
+	// ListPendingBefore returns IDs of pending orders created before cutoff.
+	ListPendingBefore(ctx context.Context, cutoff time.Time, limit int) ([]string, error)
 }
 
 type postgresRepository struct{ db *sql.DB }
@@ -122,4 +124,22 @@ func (r *postgresRepository) UpdateStatus(ctx context.Context, id string, from, 
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+func (r *postgresRepository) ListPendingBefore(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id FROM orders WHERE status = 'pending' AND created_at < $1 ORDER BY created_at LIMIT $2`, cutoff, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

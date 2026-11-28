@@ -79,6 +79,16 @@ func (r *memRepo) UpdateStatus(_ context.Context, id string, from, to Status, at
 	return true, nil
 }
 
+func (r *memRepo) ListPendingBefore(_ context.Context, cutoff time.Time, _ int) ([]string, error) {
+	var ids []string
+	for id, o := range r.orders {
+		if o.Status == StatusPending && o.CreatedAt.Before(cutoff) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func TestPlaceOrderTotalsInCents(t *testing.T) {
 	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 13999, "B-8.5": 11900}}
 	s := NewService(repo, accountVerifier{}, stock)
@@ -192,5 +202,42 @@ func TestConcurrentStatusUpdateIsRejected(t *testing.T) {
 	repo.lostCAS = true
 	if _, err := s.UpdateStatus(context.Background(), o.ID, StatusPaid, false); !errors.Is(err, ErrConcurrentUpdate) {
 		t.Fatalf("want ErrConcurrentUpdate, got %v", err)
+	}
+}
+
+func TestRepeatedPaidIsNoOp(t *testing.T) {
+	s, _, _, o := placed(t)
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		if got, err := s.UpdateStatus(ctx, o.ID, StatusPaid, false); err != nil || got.Status != StatusPaid {
+			t.Fatalf("attempt %d: %+v, %v", i, got, err)
+		}
+	}
+}
+
+func TestExpireUnpaidCancelsOnlyOldPendingOrders(t *testing.T) {
+	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 100}}
+	svc := NewService(repo, accountVerifier{}, stock).(*orderService)
+	ctx := context.Background()
+	start := time.Now()
+	svc.now = func() time.Time { return start }
+	old, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
+	paid, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
+	if _, err := svc.UpdateStatus(ctx, paid.ID, StatusPaid, false); err != nil {
+		t.Fatal(err)
+	}
+	svc.now = func() time.Time { return start.Add(20 * time.Minute) }
+	fresh, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
+
+	svc.now = func() time.Time { return start.Add(31 * time.Minute) }
+	n, err := svc.ExpireUnpaid(ctx, 30*time.Minute)
+	if err != nil || n != 1 {
+		t.Fatalf("expired %d, %v; want 1", n, err)
+	}
+	if repo.orders[old.ID].Status != StatusCancelled || repo.orders[paid.ID].Status != StatusPaid || repo.orders[fresh.ID].Status != StatusPending {
+		t.Fatalf("wrong orders expired: old=%s paid=%s fresh=%s", repo.orders[old.ID].Status, repo.orders[paid.ID].Status, repo.orders[fresh.ID].Status)
+	}
+	if len(stock.released) != 1 || stock.released[0] != old.ID {
+		t.Fatalf("expired order's stock must be released: %v", stock.released)
 	}
 }

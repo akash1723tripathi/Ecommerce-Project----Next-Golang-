@@ -22,3 +22,6 @@ CREATE TABLE IF NOT EXISTS order_lines (
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   PRIMARY KEY (order_id, sku)
 );
+
+-- Finds unpaid orders to expire.
+CREATE INDEX IF NOT EXISTS orders_pending_created_idx ON orders (created_at) WHERE status = 'pending';
