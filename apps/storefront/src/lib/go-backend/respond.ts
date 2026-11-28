@@ -4,6 +4,7 @@ import { GoGatewayError } from "./gateway";
 import { accountOperations } from "./operations/account";
 import { cartOperations } from "./operations/cart";
 import { catalogOperations } from "./operations/catalog";
+import { checkoutOperations } from "./operations/checkout";
 
 /**
  * Saleor -> Go adapter.
@@ -22,6 +23,7 @@ const operations: Record<string, Handler> = {
 	...catalogOperations,
 	...cartOperations,
 	...accountOperations,
+	...checkoutOperations,
 };
 
 const warned = new Set<string>();
