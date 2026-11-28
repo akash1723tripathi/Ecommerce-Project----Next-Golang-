@@ -16,8 +16,11 @@ const (
 	codeForbidden       = "FORBIDDEN"
 	codeNotFound        = "NOT_FOUND"
 	codeConflict        = "CONFLICT"
-	codeUnavailable     = "SERVICE_UNAVAILABLE"
-	codeInternal        = "INTERNAL_SERVER_ERROR"
+	// FAILED_PRECONDITION: e.g. not enough stock, or a status change the
+	// order's lifecycle does not allow.
+	codeFailedPrecondition = "FAILED_PRECONDITION"
+	codeUnavailable        = "SERVICE_UNAVAILABLE"
+	codeInternal           = "INTERNAL_SERVER_ERROR"
 )
 
 func gqlError(code, message string) *gqlerror.Error {
@@ -53,8 +56,11 @@ func fromGRPC(err error) *gqlerror.Error {
 		return gqlError(codeForbidden, st.Message())
 	case codes.NotFound:
 		return gqlError(codeNotFound, st.Message())
-	case codes.AlreadyExists:
+	case codes.AlreadyExists, codes.Aborted:
 		return gqlError(codeConflict, st.Message())
+	case codes.FailedPrecondition:
+		// e.g. out of stock, or an order status change that is not allowed.
+		return gqlError(codeFailedPrecondition, st.Message())
 	case codes.Unavailable, codes.DeadlineExceeded:
 		return gqlError(codeUnavailable, "service temporarily unavailable, please retry")
 	default:

@@ -17,6 +17,7 @@ type AppConfig struct {
 	AccountURL string `envconfig:"ACCOUNT_SERVICE_URL" required:"true"`
 	CatalogURL string `envconfig:"CATALOG_SERVICE_URL" required:"true"`
 	OrderURL   string `envconfig:"ORDER_SERVICE_URL" required:"true"`
+	CartURL    string `envconfig:"CART_SERVICE_URL" required:"true"`
 	// JWTSecret verifies access tokens; must match the account service.
 	JWTSecret string `envconfig:"JWT_SECRET" required:"true"`
 }
@@ -31,7 +32,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	s, err := graphqlserver.NewGraphQLServer(cfg.AccountURL, cfg.CatalogURL, cfg.OrderURL)
+	s, err := graphqlserver.NewGraphQLServer(cfg.AccountURL, cfg.CatalogURL, cfg.OrderURL, cfg.CartURL)
 	if err != nil {
 		log.Fatal(err)
 	}

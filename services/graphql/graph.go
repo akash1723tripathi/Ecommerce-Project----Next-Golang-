@@ -3,6 +3,7 @@ package graphql
 import (
 	gqlgraphql "github.com/99designs/gqlgen/graphql"
 	"github.com/akash1723tripathi/go-microservices/account"
+	"github.com/akash1723tripathi/go-microservices/cart"
 	"github.com/akash1723tripathi/go-microservices/catalog"
 	"github.com/akash1723tripathi/go-microservices/order"
 )
@@ -11,9 +12,10 @@ type Server struct {
 	accountClient *account.Client
 	catalogClient *catalog.Client
 	orderClient   *order.Client
+	cartClient    *cart.Client
 }
 
-func NewGraphQLServer(accountUrl, catalogURL, orderURL string) (*Server, error) {
+func NewGraphQLServer(accountUrl, catalogURL, orderURL, cartURL string) (*Server, error) {
 	// Connect to account service
 	accountClient, err := account.NewClient(accountUrl)
 	if err != nil {
@@ -33,10 +35,19 @@ func NewGraphQLServer(accountUrl, catalogURL, orderURL string) (*Server, error) 
 		return nil, err
 	}
 
+	cartClient, err := cart.NewClient(cartURL)
+	if err != nil {
+		accountClient.Close()
+		catalogClient.Close()
+		orderClient.Close()
+		return nil, err
+	}
+
 	return &Server{
 		accountClient: accountClient,
 		catalogClient: catalogClient,
 		orderClient:   orderClient,
+		cartClient:    cartClient,
 	}, nil
 }
 

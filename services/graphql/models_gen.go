@@ -21,6 +21,33 @@ type AuthPayload struct {
 	RefreshTokenExpiresAt time.Time `json:"refreshTokenExpiresAt"`
 }
 
+// A shopping cart. Keep its id (e.g. in a cookie): anyone with the id can use
+// the cart. Carts expire 30 days after they were last used.
+type Cart struct {
+	ID            string      `json:"id"`
+	Lines         []*CartLine `json:"lines"`
+	TotalQuantity int         `json:"totalQuantity"`
+	Subtotal      float64     `json:"subtotal"`
+	SubtotalCents int         `json:"subtotalCents"`
+	Currency      string      `json:"currency"`
+	// True when the cart has lines and every line is in stock.
+	CheckoutReady bool `json:"checkoutReady"`
+}
+
+// One size of a product in the cart, at today's price.
+type CartLine struct {
+	Sku            string   `json:"sku"`
+	Quantity       int      `json:"quantity"`
+	Size           float64  `json:"size"`
+	Product        *Product `json:"product"`
+	UnitPriceCents int      `json:"unitPriceCents"`
+	TotalCents     int      `json:"totalCents"`
+	// Stock left for this size right now.
+	Stock int `json:"stock"`
+	// False when there is less stock than the quantity in the cart.
+	Available bool `json:"available"`
+}
+
 type Category struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
@@ -35,28 +62,27 @@ type Mutation struct {
 }
 
 type Order struct {
-	ID         string            `json:"id"`
-	CreatedAt  time.Time         `json:"createdAt"`
-	TotalPrice float64           `json:"totalPrice"`
-	Products   []*OrderedProduct `json:"products"`
+	ID     string      `json:"id"`
+	Status OrderStatus `json:"status"`
+	// Total in major units (dollars), for display.
+	Total      float64      `json:"total"`
+	TotalCents int          `json:"totalCents"`
+	Currency   string       `json:"currency"`
+	Lines      []*OrderLine `json:"lines"`
+	CreatedAt  time.Time    `json:"createdAt"`
+	UpdatedAt  time.Time    `json:"updatedAt"`
 }
 
-// The order is placed for the signed-in account.
-type OrderInput struct {
-	Products []*OrderProductInput `json:"products"`
-}
-
-type OrderProductInput struct {
-	ID       string `json:"id"`
-	Quantity int    `json:"quantity"`
-}
-
-type OrderedProduct struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Price       float64 `json:"price"`
-	Quantity    int     `json:"quantity"`
+// One size in an order, priced when the order was placed.
+type OrderLine struct {
+	Sku            string  `json:"sku"`
+	ProductID      string  `json:"productId"`
+	Name           string  `json:"name"`
+	Size           float64 `json:"size"`
+	UnitPrice      float64 `json:"unitPrice"`
+	UnitPriceCents int     `json:"unitPriceCents"`
+	Quantity       int     `json:"quantity"`
+	TotalCents     int     `json:"totalCents"`
 }
 
 type PaginationInput struct {
@@ -136,6 +162,69 @@ type RegisterInput struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+// PENDING -> PAID -> SHIPPED -> DELIVERED. PENDING and PAID orders can be
+// CANCELLED, which puts their stock back.
+type OrderStatus string
+
+const (
+	OrderStatusPending   OrderStatus = "PENDING"
+	OrderStatusPaid      OrderStatus = "PAID"
+	OrderStatusShipped   OrderStatus = "SHIPPED"
+	OrderStatusDelivered OrderStatus = "DELIVERED"
+	OrderStatusCancelled OrderStatus = "CANCELLED"
+)
+
+var AllOrderStatus = []OrderStatus{
+	OrderStatusPending,
+	OrderStatusPaid,
+	OrderStatusShipped,
+	OrderStatusDelivered,
+	OrderStatusCancelled,
+}
+
+func (e OrderStatus) IsValid() bool {
+	switch e {
+	case OrderStatusPending, OrderStatusPaid, OrderStatusShipped, OrderStatusDelivered, OrderStatusCancelled:
+		return true
+	}
+	return false
+}
+
+func (e OrderStatus) String() string {
+	return string(e)
+}
+
+func (e *OrderStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = OrderStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid OrderStatus", str)
+	}
+	return nil
+}
+
+func (e OrderStatus) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *OrderStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e OrderStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 type Role string

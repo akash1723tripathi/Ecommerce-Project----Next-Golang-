@@ -54,19 +54,69 @@ type Product {
       createdAt: Time!
 }
 
-type Order {
-      id: String!
-      createdAt: Time!
-      totalPrice: Float!
-      products: [OrderedProduct!]!
+"""
+PENDING -> PAID -> SHIPPED -> DELIVERED. PENDING and PAID orders can be
+CANCELLED, which puts their stock back.
+"""
+enum OrderStatus {
+      PENDING
+      PAID
+      SHIPPED
+      DELIVERED
+      CANCELLED
 }
 
-type OrderedProduct {
+type Order {
       id: String!
+      status: OrderStatus!
+      "Total in major units (dollars), for display."
+      total: Float!
+      totalCents: Int!
+      currency: String!
+      lines: [OrderLine!]!
+      createdAt: Time!
+      updatedAt: Time!
+}
+
+"One size in an order, priced when the order was placed."
+type OrderLine {
+      sku: String!
+      productId: String!
       name: String!
-      description: String!
-      price: Float!
+      size: Float!
+      unitPrice: Float!
+      unitPriceCents: Int!
       quantity: Int!
+      totalCents: Int!
+}
+
+"""
+A shopping cart. Keep its id (e.g. in a cookie): anyone with the id can use
+the cart. Carts expire 30 days after they were last used.
+"""
+type Cart {
+      id: String!
+      lines: [CartLine!]!
+      totalQuantity: Int!
+      subtotal: Float!
+      subtotalCents: Int!
+      currency: String!
+      "True when the cart has lines and every line is in stock."
+      checkoutReady: Boolean!
+}
+
+"One size of a product in the cart, at today's price."
+type CartLine {
+      sku: String!
+      quantity: Int!
+      size: Float!
+      product: Product!
+      unitPriceCents: Int!
+      totalCents: Int!
+      "Stock left for this size right now."
+      stock: Int!
+      "False when there is less stock than the quantity in the cart."
+      available: Boolean!
 }
 
 """
@@ -129,16 +179,6 @@ input ProductInput {
       images: [ProductImageInput!]
 }
 
-input OrderProductInput {
-      id: String!
-      quantity: Int!
-}
-
-"The order is placed for the signed-in account."
-input OrderInput {
-      products: [OrderProductInput!]!
-}
-
 type Mutation {
       register(input: RegisterInput!): AuthPayload!
       login(input: LoginInput!): AuthPayload!
@@ -146,8 +186,21 @@ type Mutation {
       logout(refreshToken: String!): Boolean!
       "Admin only."
       createProduct(product: ProductInput!): Product
-      "Requires a signed-in account."
-      createOrder(order: OrderInput!): Order
+      cartCreate: Cart!
+      "Adds pairs of a size. Fails with FAILED_PRECONDITION when there is not enough stock."
+      cartAddItem(cartId: String!, sku: String!, quantity: Int! = 1): Cart!
+      "Sets the quantity of a size; 0 removes it."
+      cartUpdateItem(cartId: String!, sku: String!, quantity: Int!): Cart!
+      cartRemoveItem(cartId: String!, sku: String!): Cart!
+      """
+      Places an order from the cart for the signed-in account. Stock is held
+      for the order and the cart is emptied.
+      """
+      checkout(cartId: String!): Order!
+      "Owner can cancel a PENDING order; admins can also cancel PAID ones."
+      cancelOrder(id: String!): Order!
+      "Admin only."
+      updateOrderStatus(id: String!, status: OrderStatus!): Order!
 }
 
 type Query {
@@ -159,4 +212,8 @@ type Query {
       "Look up one product by id or slug (pass exactly one). Null when it does not exist."
       product(id: String, slug: String): Product
       categories: [Category!]!
+      "Null when the cart does not exist or has expired."
+      cart(id: String!): Cart
+      "The owner and admins can see an order; null otherwise."
+      order(id: String!): Order
 }

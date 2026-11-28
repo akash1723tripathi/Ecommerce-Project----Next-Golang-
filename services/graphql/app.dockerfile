@@ -6,6 +6,7 @@ COPY auth auth
 COPY account account
 COPY catalog catalog
 COPY order order
+COPY cart cart
 COPY graphql graphql
 RUN go build -o /go/bin/app ./graphql/cmd
 
