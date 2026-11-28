@@ -1,0 +1,40 @@
+syntax = "proto3";
+package pb;
+
+option go_package = "github.com/akash1723tripathi/go-microservices/cart/pb";
+
+message CartLine {
+    string sku = 1;
+    int32 quantity = 2;
+}
+
+message Cart {
+    string id = 1;
+    repeated CartLine lines = 2;
+}
+
+message CreateCartRequest {}
+
+message GetCartRequest {
+    string id = 1;
+}
+
+// quantity 0 removes the size from the cart.
+message SetQuantityRequest {
+    string cart_id = 1;
+    string sku = 2;
+    int32 quantity = 3;
+}
+
+message DeleteCartRequest {
+    string id = 1;
+}
+
+message DeleteCartResponse {}
+
+service CartService {
+    rpc CreateCart (CreateCartRequest) returns (Cart);
+    rpc GetCart (GetCartRequest) returns (Cart);
+    rpc SetQuantity (SetQuantityRequest) returns (Cart);
+    rpc DeleteCart (DeleteCartRequest) returns (DeleteCartResponse);
+}
