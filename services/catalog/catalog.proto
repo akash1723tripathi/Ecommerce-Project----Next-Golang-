@@ -60,6 +60,7 @@ message ListProductsRequest {
     repeated string ids = 3;
     string query = 4;
     string category = 5;
+    repeated string skus = 6; // products having any of these sizes
 }
 
 message ListProductsResponse {
@@ -72,9 +73,45 @@ message ListCategoriesResponse {
     repeated Category categories = 1;
 }
 
+message StockLine {
+    string sku = 1;
+    int32 quantity = 2;
+}
+
+// Takes stock for every line or none. Idempotent per order_id.
+message ReserveStockRequest {
+    string order_id = 1;
+    repeated StockLine lines = 2;
+}
+
+message ReservedLine {
+    string sku = 1;
+    string product_id = 2;
+    string name = 3;
+    double size = 4;
+    int64 unit_price_cents = 5;
+    string currency = 6;
+    int32 quantity = 7;
+}
+
+message ReserveStockResponse {
+    repeated ReservedLine lines = 1;
+}
+
+// Puts an order's stock back. Safe to call more than once.
+message ReleaseStockRequest {
+    string order_id = 1;
+}
+
+message ReleaseStockResponse {
+    bool released = 1; // false when there was nothing left to release
+}
+
 service CatalogService {
     rpc CreateProduct (CreateProductRequest) returns (Product);
     rpc GetProduct (GetProductRequest) returns (Product);
     rpc ListProducts (ListProductsRequest) returns (ListProductsResponse);
     rpc ListCategories (ListCategoriesRequest) returns (ListCategoriesResponse);
+    rpc ReserveStock (ReserveStockRequest) returns (ReserveStockResponse);
+    rpc ReleaseStock (ReleaseStockRequest) returns (ReleaseStockResponse);
 }

@@ -71,6 +71,7 @@ func (c *Client) get(ctx context.Context, req *pb.GetProductRequest) (*Product, 
 func (c *Client) ListProducts(ctx context.Context, f ListFilter) ([]Product, error) {
 	r, err := c.service.ListProducts(ctx, &pb.ListProductsRequest{
 		Ids:      f.IDs,
+		Skus:     f.SKUs,
 		Category: f.Category,
 		Query:    f.Query,
 		Skip:     f.Skip,
@@ -86,9 +87,34 @@ func (c *Client) ListProducts(ctx context.Context, f ListFilter) ([]Product, err
 	return products, nil
 }
 
-// GetProductsByIDs is used by the order service to price an order.
-func (c *Client) GetProductsByIDs(ctx context.Context, ids []string) ([]Product, error) {
-	return c.ListProducts(ctx, ListFilter{IDs: ids, Take: uint64(len(ids))})
+// GetProductsBySKUs returns the products that own the given sizes.
+func (c *Client) GetProductsBySKUs(ctx context.Context, skus []string) ([]Product, error) {
+	return c.ListProducts(ctx, ListFilter{SKUs: skus, Take: MaxTake})
+}
+
+func (c *Client) ReserveStock(ctx context.Context, orderID string, lines []StockLine) ([]ReservedLine, error) {
+	req := &pb.ReserveStockRequest{OrderId: orderID}
+	for _, l := range lines {
+		req.Lines = append(req.Lines, &pb.StockLine{Sku: l.SKU, Quantity: l.Quantity})
+	}
+	r, err := c.service.ReserveStock(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ReservedLine, 0, len(r.GetLines()))
+	for _, l := range r.GetLines() {
+		out = append(out, ReservedLine{SKU: l.GetSku(), ProductID: l.GetProductId(), Name: l.GetName(), Size: l.GetSize(),
+			UnitPriceCents: l.GetUnitPriceCents(), Currency: l.GetCurrency(), Quantity: l.GetQuantity()})
+	}
+	return out, nil
+}
+
+func (c *Client) ReleaseStock(ctx context.Context, orderID string) (bool, error) {
+	r, err := c.service.ReleaseStock(ctx, &pb.ReleaseStockRequest{OrderId: orderID})
+	if err != nil {
+		return false, err
+	}
+	return r.GetReleased(), nil
 }
 
 func (c *Client) ListCategories(ctx context.Context) ([]Category, error) {

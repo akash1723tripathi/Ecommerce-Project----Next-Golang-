@@ -40,8 +40,10 @@ func toStatus(err error) error {
 		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.Is(err, ErrSlugTaken):
 		return status.Error(codes.AlreadyExists, err.Error())
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrUnknownSKU):
 		return status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, ErrOutOfStock), errors.Is(err, ErrReservationReleased):
+		return status.Error(codes.FailedPrecondition, err.Error())
 	default:
 		log.Printf("catalog: internal error: %v", err)
 		return status.Error(codes.Internal, "internal error")
@@ -85,6 +87,7 @@ func (s *grpcServer) GetProduct(ctx context.Context, r *pb.GetProductRequest) (*
 func (s *grpcServer) ListProducts(ctx context.Context, r *pb.ListProductsRequest) (*pb.ListProductsResponse, error) {
 	products, err := s.service.ListProducts(ctx, ListFilter{
 		IDs:      r.GetIds(),
+		SKUs:     r.GetSkus(),
 		Category: r.GetCategory(),
 		Query:    r.GetQuery(),
 		Skip:     r.GetSkip(),
@@ -110,6 +113,31 @@ func (s *grpcServer) ListCategories(ctx context.Context, _ *pb.ListCategoriesReq
 		out = append(out, &pb.Category{Slug: c.Slug, Name: c.Name})
 	}
 	return &pb.ListCategoriesResponse{Categories: out}, nil
+}
+
+func (s *grpcServer) ReserveStock(ctx context.Context, r *pb.ReserveStockRequest) (*pb.ReserveStockResponse, error) {
+	lines := make([]StockLine, 0, len(r.GetLines()))
+	for _, l := range r.GetLines() {
+		lines = append(lines, StockLine{SKU: l.GetSku(), Quantity: l.GetQuantity()})
+	}
+	reserved, err := s.service.ReserveStock(ctx, r.GetOrderId(), lines)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	out := make([]*pb.ReservedLine, 0, len(reserved))
+	for _, l := range reserved {
+		out = append(out, &pb.ReservedLine{Sku: l.SKU, ProductId: l.ProductID, Name: l.Name, Size: l.Size,
+			UnitPriceCents: l.UnitPriceCents, Currency: l.Currency, Quantity: l.Quantity})
+	}
+	return &pb.ReserveStockResponse{Lines: out}, nil
+}
+
+func (s *grpcServer) ReleaseStock(ctx context.Context, r *pb.ReleaseStockRequest) (*pb.ReleaseStockResponse, error) {
+	released, err := s.service.ReleaseStock(ctx, r.GetOrderId())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &pb.ReleaseStockResponse{Released: released}, nil
 }
 
 func toProto(p Product) *pb.Product {

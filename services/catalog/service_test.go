@@ -9,8 +9,9 @@ import (
 )
 
 type fakeRepository struct {
-	created []Product
-	filter  ListFilter
+	created  []Product
+	filter   ListFilter
+	reserved []StockLine
 }
 
 func (r *fakeRepository) Close() {}
@@ -29,6 +30,11 @@ func (r *fakeRepository) ListProducts(_ context.Context, f ListFilter) ([]Produc
 	return nil, nil
 }
 func (r *fakeRepository) ListCategories(context.Context) ([]Category, error) { return nil, nil }
+func (r *fakeRepository) ReserveStock(_ context.Context, _ string, lines []StockLine) ([]ReservedLine, error) {
+	r.reserved = lines
+	return nil, nil
+}
+func (r *fakeRepository) ReleaseStock(context.Context, string) (bool, error) { return false, nil }
 
 func validInput() NewProduct {
 	return NewProduct{
@@ -110,5 +116,41 @@ func TestSlugify(t *testing.T) {
 		if got := Slugify(in); got != want {
 			t.Errorf("Slugify(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestReserveStockValidatesAndSorts(t *testing.T) {
+	repo := &fakeRepository{}
+	s := NewService(repo)
+	ctx := context.Background()
+	if _, err := s.ReserveStock(ctx, "o1", []StockLine{{SKU: "B-9.0", Quantity: 1}, {SKU: " A-8.0 ", Quantity: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	if repo.reserved[0].SKU != "A-8.0" || repo.reserved[1].SKU != "B-9.0" {
+		t.Fatalf("lines must be trimmed and sorted so rows lock in order: %+v", repo.reserved)
+	}
+	for name, lines := range map[string][]StockLine{
+		"empty":     nil,
+		"zero qty":  {{SKU: "A", Quantity: 0}},
+		"huge qty":  {{SKU: "A", Quantity: maxLineQuantity + 1}},
+		"duplicate": {{SKU: "A", Quantity: 1}, {SKU: "A", Quantity: 1}},
+		"blank sku": {{SKU: " ", Quantity: 1}},
+	} {
+		if _, err := s.ReserveStock(ctx, "o1", lines); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s: want ErrInvalidInput, got %v", name, err)
+		}
+	}
+	if _, err := s.ReserveStock(ctx, "", []StockLine{{SKU: "A", Quantity: 1}}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("missing order id: %v", err)
+	}
+}
+
+func TestOutOfStockError(t *testing.T) {
+	err := error(&OutOfStockError{SKU: "PACE-RUNNER-9.0", Available: 2})
+	if !errors.Is(err, ErrOutOfStock) || err.Error() != "only 2 left of PACE-RUNNER-9.0" {
+		t.Fatalf("got %v", err)
+	}
+	if (&OutOfStockError{SKU: "X"}).Error() != "X is sold out" {
+		t.Fatal("sold out message")
 	}
 }

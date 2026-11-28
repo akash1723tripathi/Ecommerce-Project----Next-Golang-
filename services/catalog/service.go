@@ -94,6 +94,7 @@ type NewProduct struct {
 // ListFilter narrows ListProducts. All fields are optional and combine with AND.
 type ListFilter struct {
 	IDs      []string
+	SKUs     []string // products that have any of these sizes
 	Category string
 	Query    string // full-text search over name, color and description
 	Skip     uint64
@@ -106,6 +107,8 @@ type Service interface {
 	GetProductBySlug(ctx context.Context, slug string) (*Product, error)
 	ListProducts(ctx context.Context, f ListFilter) ([]Product, error)
 	ListCategories(ctx context.Context) ([]Category, error)
+	ReserveStock(ctx context.Context, orderID string, lines []StockLine) ([]ReservedLine, error)
+	ReleaseStock(ctx context.Context, orderID string) (bool, error)
 }
 
 type catalogService struct {
@@ -246,11 +249,14 @@ func (s *catalogService) ListProducts(ctx context.Context, f ListFilter) ([]Prod
 	if utf8.RuneCountInString(f.Query) > maxQueryLength {
 		return nil, invalid("search query must be at most %d characters", maxQueryLength)
 	}
-	if len(f.IDs) > maxIDs {
-		return nil, invalid("at most %d ids", maxIDs)
+	if len(f.IDs) > maxIDs || len(f.SKUs) > maxIDs {
+		return nil, invalid("at most %d ids or skus", maxIDs)
 	}
 	if len(f.IDs) == 0 {
 		f.IDs = nil // no ID filter
+	}
+	if len(f.SKUs) == 0 {
+		f.SKUs = nil
 	}
 	if f.Take == 0 || f.Take > MaxTake {
 		f.Take = MaxTake

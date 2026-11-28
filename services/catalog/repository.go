@@ -15,6 +15,8 @@ type Repository interface {
 	GetProductBySlug(ctx context.Context, slug string) (*Product, error)
 	ListProducts(ctx context.Context, f ListFilter) ([]Product, error)
 	ListCategories(ctx context.Context) ([]Category, error)
+	ReserveStock(ctx context.Context, orderID string, lines []StockLine) ([]ReservedLine, error)
+	ReleaseStock(ctx context.Context, orderID string) (bool, error)
 }
 
 type postgresRepository struct {
@@ -115,11 +117,12 @@ func (r *postgresRepository) ListProducts(ctx context.Context, f ListFilter) ([]
 		WHERE ($1::text[] IS NULL OR id = ANY($1))
 		  AND ($2 = '' OR category_slug = $2)
 		  AND ($3 = '' OR search @@ websearch_to_tsquery('english', $3))
+		  AND ($6::text[] IS NULL OR id IN (SELECT product_id FROM product_variants WHERE sku = ANY($6)))
 		ORDER BY
 		  CASE WHEN $3 <> '' THEN ts_rank(search, websearch_to_tsquery('english', $3)) END DESC NULLS LAST,
 		  created_at DESC, id
 		OFFSET $4 LIMIT $5`,
-		pq.Array(f.IDs), f.Category, f.Query, f.Skip, f.Take)
+		pq.Array(f.IDs), f.Category, f.Query, f.Skip, f.Take, pq.Array(f.SKUs))
 	if err != nil {
 		return nil, err
 	}

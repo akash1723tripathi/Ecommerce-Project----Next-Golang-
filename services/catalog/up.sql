@@ -43,3 +43,19 @@ CREATE TABLE IF NOT EXISTS product_images (
   alt TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (product_id, position)
 );
+
+-- Stock held for an order. Keyed by order ID so a retried request never takes
+-- stock twice; it also keeps the price the order was charged.
+CREATE TABLE IF NOT EXISTS stock_reservations (
+  order_id TEXT NOT NULL,
+  sku TEXT NOT NULL REFERENCES product_variants(sku),
+  product_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  size NUMERIC(3,1) NOT NULL,
+  unit_price_cents BIGINT NOT NULL,
+  currency CHAR(3) NOT NULL,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  released_at TIMESTAMPTZ,
+  PRIMARY KEY (order_id, sku)
+);
