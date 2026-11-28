@@ -35,6 +35,12 @@ func (r *fakeRepository) ReserveStock(_ context.Context, _ string, lines []Stock
 	return nil, nil
 }
 func (r *fakeRepository) ReleaseStock(context.Context, string) (bool, error) { return false, nil }
+func (r *fakeRepository) UpdateProduct(_ context.Context, p Product) error {
+	r.created = append(r.created, p)
+	return nil
+}
+func (r *fakeRepository) SetStock(context.Context, string, int32) (string, error) { return "p1", nil }
+func (r *fakeRepository) AddVariant(context.Context, string, Variant) error       { return nil }
 
 func validInput() NewProduct {
 	return NewProduct{
@@ -152,5 +158,22 @@ func TestOutOfStockError(t *testing.T) {
 	}
 	if (&OutOfStockError{SKU: "X"}).Error() != "X is sold out" {
 		t.Fatal("sold out message")
+	}
+}
+
+func TestAdminEditValidation(t *testing.T) {
+	s := NewService(&fakeRepository{})
+	ctx := context.Background()
+	if _, err := s.SetStock(ctx, "A-9.0", -1); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("negative stock: %v", err)
+	}
+	if _, err := s.SetStock(ctx, "A-9.0", maxStock+1); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("huge stock: %v", err)
+	}
+	if _, err := s.AddSize(ctx, "p1", 9.25, 1); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("quarter size: %v", err)
+	}
+	if _, err := s.UpdateProduct(ctx, "missing", ProductUpdate{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing product: %v", err)
 	}
 }

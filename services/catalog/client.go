@@ -128,3 +128,38 @@ func (c *Client) ListCategories(ctx context.Context) ([]Category, error) {
 	}
 	return categories, nil
 }
+
+func (c *Client) UpdateProduct(ctx context.Context, id string, u ProductUpdate) (*Product, error) {
+	req := &pb.UpdateProductRequest{Id: id, Name: u.Name, Description: u.Description, Color: u.Color,
+		Category: u.Category, PriceCents: u.PriceCents}
+	if u.Images != nil {
+		req.ReplaceImages = true
+		for _, img := range *u.Images {
+			req.Images = append(req.Images, &pb.Image{Url: img.URL, Alt: img.Alt})
+		}
+	}
+	r, err := c.service.UpdateProduct(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	p := fromProto(r)
+	return &p, nil
+}
+
+func (c *Client) SetStock(ctx context.Context, sku string, stock int32) (*Product, error) {
+	r, err := c.service.SetStock(ctx, &pb.SetStockRequest{Sku: sku, Stock: stock})
+	if err != nil {
+		return nil, err
+	}
+	p := fromProto(r)
+	return &p, nil
+}
+
+func (c *Client) AddSize(ctx context.Context, productID string, size float64, stock int32) (*Product, error) {
+	r, err := c.service.AddSize(ctx, &pb.AddSizeRequest{ProductId: productID, Size: size, Stock: stock})
+	if err != nil {
+		return nil, err
+	}
+	p := fromProto(r)
+	return &p, nil
+}

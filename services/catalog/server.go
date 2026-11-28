@@ -38,7 +38,7 @@ func toStatus(err error) error {
 	switch {
 	case errors.Is(err, ErrInvalidInput), errors.Is(err, ErrUnknownCategory):
 		return status.Error(codes.InvalidArgument, err.Error())
-	case errors.Is(err, ErrSlugTaken):
+	case errors.Is(err, ErrSlugTaken), errors.Is(err, ErrSizeExists):
 		return status.Error(codes.AlreadyExists, err.Error())
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrUnknownSKU):
 		return status.Error(codes.NotFound, err.Error())
@@ -194,4 +194,33 @@ func imagesFromProto(is []*pb.Image) []Image {
 		out = append(out, Image{URL: img.GetUrl(), Alt: img.GetAlt()})
 	}
 	return out
+}
+
+func (s *grpcServer) UpdateProduct(ctx context.Context, r *pb.UpdateProductRequest) (*pb.Product, error) {
+	u := ProductUpdate{Name: r.Name, Description: r.Description, Color: r.Color, Category: r.Category, PriceCents: r.PriceCents}
+	if r.GetReplaceImages() {
+		images := imagesFromProto(r.GetImages())
+		u.Images = &images
+	}
+	p, err := s.service.UpdateProduct(ctx, r.GetId(), u)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return toProto(*p), nil
+}
+
+func (s *grpcServer) SetStock(ctx context.Context, r *pb.SetStockRequest) (*pb.Product, error) {
+	p, err := s.service.SetStock(ctx, r.GetSku(), r.GetStock())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return toProto(*p), nil
+}
+
+func (s *grpcServer) AddSize(ctx context.Context, r *pb.AddSizeRequest) (*pb.Product, error) {
+	p, err := s.service.AddSize(ctx, r.GetProductId(), r.GetSize(), r.GetStock())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return toProto(*p), nil
 }

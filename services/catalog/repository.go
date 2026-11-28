@@ -17,6 +17,10 @@ type Repository interface {
 	ListCategories(ctx context.Context) ([]Category, error)
 	ReserveStock(ctx context.Context, orderID string, lines []StockLine) ([]ReservedLine, error)
 	ReleaseStock(ctx context.Context, orderID string) (bool, error)
+	UpdateProduct(ctx context.Context, p Product) error
+	// SetStock returns the product that owns the size.
+	SetStock(ctx context.Context, sku string, stock int32) (string, error)
+	AddVariant(ctx context.Context, productID string, v Variant) error
 }
 
 type postgresRepository struct {
@@ -205,3 +209,5 @@ func (r *postgresRepository) ListCategories(ctx context.Context) ([]Category, er
 	}
 	return categories, rows.Err()
 }
+
+var sqlErrNoRows = sql.ErrNoRows

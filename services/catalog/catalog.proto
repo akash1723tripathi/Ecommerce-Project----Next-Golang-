@@ -107,6 +107,29 @@ message ReleaseStockResponse {
     bool released = 1; // false when there was nothing left to release
 }
 
+// Only fields that are present change. images replace the list when replace_images is true.
+message UpdateProductRequest {
+    string id = 1;
+    optional string name = 2;
+    optional string description = 3;
+    optional string color = 4;
+    optional string category = 5;
+    optional int64 price_cents = 6;
+    bool replace_images = 7;
+    repeated Image images = 8;
+}
+
+message SetStockRequest {
+    string sku = 1;
+    int32 stock = 2;
+}
+
+message AddSizeRequest {
+    string product_id = 1;
+    double size = 2;
+    int32 stock = 3;
+}
+
 service CatalogService {
     rpc CreateProduct (CreateProductRequest) returns (Product);
     rpc GetProduct (GetProductRequest) returns (Product);
@@ -114,4 +137,7 @@ service CatalogService {
     rpc ListCategories (ListCategoriesRequest) returns (ListCategoriesResponse);
     rpc ReserveStock (ReserveStockRequest) returns (ReserveStockResponse);
     rpc ReleaseStock (ReleaseStockRequest) returns (ReleaseStockResponse);
+    rpc UpdateProduct (UpdateProductRequest) returns (Product);
+    rpc SetStock (SetStockRequest) returns (Product);
+    rpc AddSize (AddSizeRequest) returns (Product);
 }

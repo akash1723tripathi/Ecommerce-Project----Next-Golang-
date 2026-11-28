@@ -109,6 +109,9 @@ type Service interface {
 	ListCategories(ctx context.Context) ([]Category, error)
 	ReserveStock(ctx context.Context, orderID string, lines []StockLine) ([]ReservedLine, error)
 	ReleaseStock(ctx context.Context, orderID string) (bool, error)
+	UpdateProduct(ctx context.Context, id string, u ProductUpdate) (*Product, error)
+	SetStock(ctx context.Context, sku string, stock int32) (*Product, error)
+	AddSize(ctx context.Context, productID string, size float64, stock int32) (*Product, error)
 }
 
 type catalogService struct {
