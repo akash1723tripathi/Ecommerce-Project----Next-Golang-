@@ -15,6 +15,7 @@ import {
 import { buildStorefrontPath } from "@/lib/storefront-path";
 
 const RESERVED_ROOT_SEGMENTS = new Set([
+	"admin", // Stride: the admin zone (apps/admin), forwarded by a rewrite
 	"api",
 	"checkout",
 	"order",

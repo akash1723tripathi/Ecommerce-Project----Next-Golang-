@@ -158,6 +158,17 @@ const config = {
 		];
 	},
 
+	// Stride Multi-Zones: /admin is a separate Next.js app (apps/admin, basePath "/admin").
+	// When ADMIN_URL is set, this app forwards /admin traffic to it so both share one domain.
+	async rewrites() {
+		const adminUrl = process.env.ADMIN_URL?.replace(/\/$/, "");
+		if (!adminUrl) return [];
+		return [
+			{ source: "/admin", destination: `${adminUrl}/admin` },
+			{ source: "/admin/:path+", destination: `${adminUrl}/admin/:path+` },
+		];
+	},
+
 	// Logging configuration
 	logging: {
 		fetches: {
