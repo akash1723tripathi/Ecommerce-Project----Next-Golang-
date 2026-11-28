@@ -43,7 +43,6 @@
 		"doctor": "node scripts/paper-doctor.mjs",
 		"doctor:check": "node scripts/paper-doctor.mjs --check",
 		"knip": "knip",
-		"prepare": "husky install",
 		"configurator:storefront-content:validate": "pnpm dlx @saleor/configurator validate --config config/saleor/storefront-content.config.yml",
 		"configurator:storefront-content:plan": "sh scripts/configurator-storefront-content.sh plan",
 		"configurator:storefront-content:deploy": "sh scripts/configurator-storefront-content.sh deploy",
