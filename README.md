@@ -18,7 +18,7 @@ A full-stack e-commerce platform: a Next.js storefront and admin on the frontend
 
 ## Running locally
 
-**Storefront** (Node 24, pnpm 10). It runs against Saleor's public demo API for now:
+**Storefront** (Node 24, pnpm 10). It runs on the Go backend below (`COMMERCE_BACKEND=go`):
 
 ```bash
 cd apps/storefront
@@ -26,6 +26,16 @@ cp .env.example .env
 pnpm install
 pnpm dev            # http://localhost:3000/en/default
 ```
+
+The UI is Saleor's Paper storefront, unchanged. An adapter in `src/lib/go-backend/` answers each Saleor
+GraphQL operation from the Go gateway and returns data in Saleor's exact shape, so catalog, bag, sign-in,
+account pages and the checkout app all run on Go. Unset `COMMERCE_BACKEND` to point it at Saleor again.
+
+**Trying a real test payment.** The card form needs Stripe test keys (free account, test mode):
+put `STRIPE_SECRET_KEY=sk_test_…` and `STRIPE_PUBLISHABLE_KEY=pk_test_…` in `services/.env`, set
+`STRIPE_API_URL=` (empty) to bypass `stripe-mock`, run `stripe listen --forward-to localhost:8090/webhooks/stripe`
+and put the `whsec_…` it prints in `STRIPE_WEBHOOK_SECRET`, then `docker compose up -d payment`.
+Pay with card `4242 4242 4242 4242`, any future date and CVC. Checkout requires a signed-in account.
 
 **Backend** (Docker):
 
@@ -59,7 +69,7 @@ changes, recreate the databases with `docker compose rm -sfv catalog_db order_db
 
 1. ~~Storefront skeleton and branding (sneaker store)~~
 2. ~~Go backend moved into `services/` (history kept)~~, ~~email + password auth~~, ~~sneaker catalog on Postgres~~, ~~cart, stock reservations and order status~~
-3. Storefront wired to the Go GraphQL gateway
+3. ~~Storefront wired to the Go GraphQL gateway~~ (adapter keeps the Saleor UI; guest checkout still to come)
 4. ~~Payments (Stripe test mode) with webhooks~~
 5. Admin panel and CMS content
 6. Events and notifications: Kafka `order.placed`, RabbitMQ email worker
