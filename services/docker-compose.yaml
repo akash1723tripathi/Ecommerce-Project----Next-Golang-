@@ -36,7 +36,9 @@ services:
       # Unpaid orders are cancelled (stock released) after this long.
       ORDER_PAYMENT_TIMEOUT: ${ORDER_PAYMENT_TIMEOUT:-30m}
       ORDER_SWEEP_INTERVAL: ${ORDER_SWEEP_INTERVAL:-1m}
-    depends_on: [account, catalog, order_db]
+      # Order events go to Kafka through the transactional outbox.
+      KAFKA_BROKERS: kafka:9092
+    depends_on: [account, catalog, order_db, kafka]
     ports: ["8083:8080"]
   payment:
     build:
@@ -93,3 +95,56 @@ services:
   # Stripe's official API mock, so the stack runs without a Stripe account.
   stripe-mock:
     image: stripe/stripe-mock:v0.206.0
+
+  # --- Email notifications: order outbox -> Kafka -> consumer -> RabbitMQ -> worker -> SMTP ---
+  notification-consumer:
+    build:
+      context: .
+      dockerfile: notification/app.dockerfile
+    command: ["consumer"]
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on: [kafka, rabbitmq]
+    restart: unless-stopped
+  email-worker:
+    build:
+      context: .
+      dockerfile: notification/app.dockerfile
+    command: ["emailworker"]
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      # Mailpit catches every email locally. For real mail set SMTP_* in .env.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Stride <orders@stride.dev>}
+      STOREFRONT_URL: ${STOREFRONT_URL:-http://localhost:3000}
+    depends_on: [rabbitmq, mailpit]
+    restart: unless-stopped
+  # Kafka in KRaft mode (no ZooKeeper), single node.
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms256m
+  rabbitmq:
+    image: rabbitmq:4.0.9-management-alpine
+    # Management UI on http://localhost:15672 (guest / guest, local only).
+    ports: ["15672:15672"]
+  # Local inbox for every email the stack sends: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["8025:8025"]
