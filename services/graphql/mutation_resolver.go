@@ -52,19 +52,6 @@ func (r *mutationResolver) Logout(ctx context.Context, refreshToken string) (boo
 	return true, nil
 }
 
-func (r *mutationResolver) CreateProduct(ctx context.Context, in ProductInput) (*Product, error) {
-	if _, err := requireAdmin(ctx); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, mutationTimeout)
-	defer cancel()
-	p, err := r.server.catalogClient.PostProduct(ctx, in.Name, in.Description, in.Price)
-	if err != nil {
-		return nil, fromGRPC(err)
-	}
-	return &Product{ID: p.ID, Name: p.Name, Description: p.Description, Price: p.Price}, nil
-}
-
 // CreateOrder places an order for the signed-in account; the account ID comes
 // from the verified token, never from client input.
 func (r *mutationResolver) CreateOrder(ctx context.Context, in OrderInput) (*Order, error) {

@@ -44,27 +44,6 @@ func (r *queryResolver) Accounts(ctx context.Context, pagination *PaginationInpu
 	return result, nil
 }
 
-func (r *queryResolver) Products(ctx context.Context, pagination *PaginationInput, query *string, id *string) ([]*Product, error) {
-	skip, take := bounds(pagination)
-	q := ""
-	if query != nil {
-		q = *query
-	}
-	ids := []string{}
-	if id != nil {
-		ids = []string{*id}
-	}
-	products, err := r.server.catalogClient.GetProducts(ctx, skip, take, ids, q)
-	if err != nil {
-		return nil, fromGRPC(err)
-	}
-	result := make([]*Product, 0, len(products))
-	for _, p := range products {
-		result = append(result, &Product{ID: p.ID, Name: p.Name, Description: p.Description, Price: p.Price})
-	}
-	return result, nil
-}
-
 func bounds(p *PaginationInput) (uint64, uint64) {
 	skipValue := uint64(0)
 	takeValue := uint64(100)

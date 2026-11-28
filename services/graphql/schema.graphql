@@ -15,11 +15,43 @@ type Account {
       orders: [Order!]!
 }
 
+type Category {
+      slug: String!
+      name: String!
+}
+
+"One size of a sneaker. Each size has its own stock."
+type ProductVariant {
+      sku: String!
+      "US size, in half steps."
+      size: Float!
+      stock: Int!
+      inStock: Boolean!
+}
+
+type ProductImage {
+      url: String!
+      alt: String!
+}
+
 type Product {
       id: String!
+      slug: String!
       name: String!
       description: String!
+      color: String!
+      "Category slug, e.g. running."
+      category: String!
+      "Price in major units (dollars), for display."
       price: Float!
+      "Price in minor units (cents). Use this for any arithmetic."
+      priceCents: Int!
+      currency: String!
+      "True when at least one size is in stock."
+      inStock: Boolean!
+      variants: [ProductVariant!]!
+      images: [ProductImage!]!
+      createdAt: Time!
 }
 
 type Order {
@@ -66,10 +98,35 @@ input LoginInput {
       password: String!
 }
 
+"All fields combine with AND."
+input ProductFilter {
+      ids: [String!]
+      "Category slug."
+      category: String
+      "Full-text search over name, color and description."
+      query: String
+}
+
+input ProductVariantInput {
+      size: Float!
+      stock: Int!
+}
+
+input ProductImageInput {
+      url: String!
+      alt: String
+}
+
 input ProductInput {
       name: String!
-      description: String!
-      price: Float!
+      "Optional; derived from name."
+      slug: String
+      description: String
+      color: String
+      category: String!
+      priceCents: Int!
+      variants: [ProductVariantInput!]!
+      images: [ProductImageInput!]
 }
 
 input OrderProductInput {
@@ -98,5 +155,8 @@ type Query {
       me: Account
       "Admin only."
       accounts(pagination: PaginationInput, id: String): [Account!]!
-      products(pagination: PaginationInput, query: String, id: String): [Product!]!
+      products(filter: ProductFilter, pagination: PaginationInput): [Product!]!
+      "Look up one product by id or slug (pass exactly one). Null when it does not exist."
+      product(id: String, slug: String): Product
+      categories: [Category!]!
 }

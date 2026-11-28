@@ -21,6 +21,11 @@ type AuthPayload struct {
 	RefreshTokenExpiresAt time.Time `json:"refreshTokenExpiresAt"`
 }
 
+type Category struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
 type LoginInput struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
@@ -60,16 +65,68 @@ type PaginationInput struct {
 }
 
 type Product struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Price       float64 `json:"price"`
+	ID          string `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Color       string `json:"color"`
+	// Category slug, e.g. running.
+	Category string `json:"category"`
+	// Price in major units (dollars), for display.
+	Price float64 `json:"price"`
+	// Price in minor units (cents). Use this for any arithmetic.
+	PriceCents int    `json:"priceCents"`
+	Currency   string `json:"currency"`
+	// True when at least one size is in stock.
+	InStock   bool              `json:"inStock"`
+	Variants  []*ProductVariant `json:"variants"`
+	Images    []*ProductImage   `json:"images"`
+	CreatedAt time.Time         `json:"createdAt"`
+}
+
+// All fields combine with AND.
+type ProductFilter struct {
+	Ids []string `json:"ids,omitempty"`
+	// Category slug.
+	Category *string `json:"category,omitempty"`
+	// Full-text search over name, color and description.
+	Query *string `json:"query,omitempty"`
+}
+
+type ProductImage struct {
+	URL string `json:"url"`
+	Alt string `json:"alt"`
+}
+
+type ProductImageInput struct {
+	URL string  `json:"url"`
+	Alt *string `json:"alt,omitempty"`
 }
 
 type ProductInput struct {
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	Price       float64 `json:"price"`
+	Name string `json:"name"`
+	// Optional; derived from name.
+	Slug        *string                `json:"slug,omitempty"`
+	Description *string                `json:"description,omitempty"`
+	Color       *string                `json:"color,omitempty"`
+	Category    string                 `json:"category"`
+	PriceCents  int                    `json:"priceCents"`
+	Variants    []*ProductVariantInput `json:"variants"`
+	Images      []*ProductImageInput   `json:"images,omitempty"`
+}
+
+// One size of a sneaker. Each size has its own stock.
+type ProductVariant struct {
+	Sku string `json:"sku"`
+	// US size, in half steps.
+	Size    float64 `json:"size"`
+	Stock   int     `json:"stock"`
+	InStock bool    `json:"inStock"`
+}
+
+type ProductVariantInput struct {
+	Size  float64 `json:"size"`
+	Stock int     `json:"stock"`
 }
 
 type Query struct {
