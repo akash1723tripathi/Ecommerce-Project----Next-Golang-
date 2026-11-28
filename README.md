@@ -76,6 +76,9 @@ Payments use Stripe test mode: `payOrder(orderId)` returns a client secret for S
 `PAID` only when a signed Stripe webhook confirms it. Unpaid orders are cancelled after 30 minutes. Out of the
 box the stack uses `stripe-mock`, so no Stripe account is needed; see `services/.env.example` for real test keys.
 
+Order emails (confirmed, shipped, delivered, cancelled) flow through Kafka and RabbitMQ to SMTP.
+Locally every email lands in Mailpit: http://localhost:8025. See `services/README.md` for how it works.
+
 There are no migrations yet: init scripts only run on an empty database. After pulling schema
 changes, recreate the databases with `docker compose rm -sfv catalog_db order_db && docker compose up -d`.
 
@@ -86,7 +89,7 @@ changes, recreate the databases with `docker compose rm -sfv catalog_db order_db
 3. ~~Storefront wired to the Go GraphQL gateway~~ (adapter keeps the Saleor UI; guest checkout still to come)
 4. ~~Payments (Stripe test mode) with webhooks~~
 5. ~~Admin panel~~ (orders, products, stock, customers). Next: CMS content
-6. Events and notifications: Kafka `order.placed`, RabbitMQ email worker
+6. ~~Events and notifications: Kafka order events (transactional outbox), RabbitMQ email worker~~
 7. Observability: Prometheus metrics, Grafana dashboards
 8. Deploy: frontend on Vercel, backend on a free VM
 

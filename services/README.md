@@ -46,14 +46,12 @@ flowchart TD
   Redis -.->|on cache miss| PGC[(Postgres catalog)]
   Order --> PGO[(Postgres orders)]
 
-  Order -->|publish event| KafkaTopic{{Kafka topic order.placed}}
-  KafkaTopic --> InvConsumer[Inventory Consumer]
+  Order -->|outbox relay| KafkaTopic{{Kafka topic orders}}
   KafkaTopic --> NotifConsumer[Notification Consumer]
-  InvConsumer -->|update stock| PGC
 
   NotifConsumer -->|enqueue task| RMQ{{RabbitMQ send-email queue}}
   RMQ --> EmailWorker[Email Worker]
-  EmailWorker -->|SMTP| Gmail[Gmail / SMTP]
+  EmailWorker -->|SMTP| Mail[SMTP: Mailpit locally]
 
   Account -.->|/metrics| Prometheus[(Prometheus)]
   Catalog -.->|/metrics| Prometheus
@@ -94,7 +92,14 @@ Locally, `stripe-mock` (Stripe's official API mock) stands in for Stripe, so no 
 
 Orders move `PENDING -> PAID -> SHIPPED -> DELIVERED`. `PENDING` and `PAID` orders can be cancelled, which releases their stock (also idempotent). Status changes are compare-and-set on the old status, so two concurrent updates cannot both apply.
 
-Planned: publish `order.placed` to Kafka through an outbox, and send emails from a RabbitMQ worker.
+### Email notifications
+
+1. Every order change writes an event to an `outbox` table **in the same transaction** as the change (transactional outbox), so an event exists exactly when its change was committed.
+2. A relay in the order service publishes outbox rows to the Kafka topic `orders` (keyed by order ID, so one order's events stay in order) and marks them published. If Kafka is down, events wait in the table and go out when it is back.
+3. The notification consumer (Kafka consumer group `notifications`) decides which events deserve an email: paid, shipped, delivered, and cancelled-after-payment. It puts an email task on the RabbitMQ quorum queue `send-email` and commits the Kafka offset only after RabbitMQ confirmed the task.
+4. The email worker renders HTML + text from templates and sends over SMTP. It acks only after sending; failures are retried, and after 5 deliveries a task moves to `send-email.dead`.
+
+Every hop is at-least-once. The worker skips task IDs it already sent while running; across restarts a rare duplicate email is possible. Locally, Mailpit catches all mail at http://localhost:8025 and RabbitMQ's UI is at http://localhost:15672.
 
 ## Service responsibilities
 
@@ -106,9 +111,8 @@ Planned: publish `order.placed` to Kafka through an outbox, and send emails from
 | Order Service | Checkout, totals in cents, order history and status lifecycle | Order gRPC API; PostgreSQL orders |
 | Payment Service | Stripe PaymentIntents, signed webhooks, refunds for cancelled orders | Payment gRPC API + webhook HTTP; PostgreSQL payments |
 | Cart Service | Guest carts (SKU -> quantity) with expiry and limits | Cart gRPC API; Redis |
-| Inventory Consumer | React to placed orders and update stock | Kafka consumer; catalog/index update |
-| Notification Consumer | Turn order events into email tasks | Kafka consumer; RabbitMQ producer |
-| Email Worker | Deliver queued email notifications | RabbitMQ consumer; SMTP client |
+| Notification Consumer | Turn order events into email tasks | Kafka consumer group; RabbitMQ producer with confirms |
+| Email Worker | Render and deliver queued emails | RabbitMQ consumer (manual ack, dead-letter after 5 tries); SMTP |
 | Prometheus/Grafana | Metrics collection and dashboards | `/metrics` endpoints |
 
 ## Repository structure
