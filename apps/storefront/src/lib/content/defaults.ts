@@ -36,36 +36,40 @@ export const defaultStorefrontContent = {
 	surfaces: {
 		homepage: {
 			hero: {
-				heading: "Discover our collection",
+				eyebrow: "New season drop",
+				heading: "Made for every stride",
 				subheading: brandConfig.tagline,
-				primaryCtaLabel: "Shop all",
+				primaryCtaLabel: "Shop sneakers",
+				// Placeholder stock photo (Unsplash). Replace with our own product photography.
+				backgroundImage:
+					"https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=2000&q=80",
 			},
 			featuredCollection: {
-				heading: "Featured products",
+				heading: "Trending now",
 				collectionSlug: "featured-products",
 				limit: 8,
 			},
 			categories: {
 				heading: "Shop by category",
 			},
-			photoCredits: [],
+			photoCredits: [{ name: "Unsplash", href: "https://unsplash.com" }],
 			brandStory: {
 				heading: "Our story",
 				paragraphs: [
-					"Tell shoppers who you are and what you stand for.",
-					"Edit this copy in Dashboard → Models → Storefront — Homepage.",
+					"Stride started with one idea: a sneaker should keep up with your whole day — the run, the commute, the court and the weekend.",
+					"We design every pair for comfort first, then make it look good doing it.",
 				],
 			},
 			values: {
-				heading: "Why shop with us",
+				heading: "Why Stride",
 				columns: [
 					{
-						title: "Quality",
-						text: "Share what makes your products worth choosing.",
+						title: "All-day comfort",
+						text: "Cushioned midsoles and breathable uppers, tested over real miles.",
 					},
 					{
-						title: "Shipping",
-						text: "Describe how and when orders arrive.",
+						title: "Fast shipping",
+						text: "Orders ship within 48 hours, free over {freeShippingThreshold}.",
 					},
 					{
 						title: "Returns",
@@ -75,12 +79,13 @@ export const defaultStorefrontContent = {
 				columnsDesktop: 3,
 			},
 			editorial: {
-				heading: "From the shop",
-				paragraphs: ["Highlight a collection, seasonal story, or campaign — then edit this block in Models."],
+				heading: "Built for the city",
+				paragraphs: ["Lightweight everyday sneakers that move from morning run to late-night plans."],
 				imagePosition: "right",
-				ctaLabel: "Explore collections",
-				image: null,
-				imageAlt: "",
+				ctaLabel: "Explore the collection",
+				// Placeholder stock photo (Unsplash). Replace with our own product photography.
+				image: "https://images.unsplash.com/photo-1460353581641-37baddab0fa2?auto=format&fit=crop&w=1600&q=80",
+				imageAlt: "White sneakers on a city street",
 			},
 		},
 		products: {
