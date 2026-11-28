@@ -105,6 +105,23 @@ type Cart {
       checkoutReady: Boolean!
 }
 
+"""
+What the browser needs to show Stripe's payment form (Stripe.js Payment
+Element): pass clientSecret and publishableKey to Stripe.js. The order turns
+PAID when Stripe confirms the payment to the backend.
+"""
+type PaymentSession {
+      paymentId: String!
+      orderId: String!
+      "requires_payment, succeeded, failed, canceled or refunded."
+      status: String!
+      amount: Float!
+      amountCents: Int!
+      currency: String!
+      clientSecret: String!
+      publishableKey: String!
+}
+
 "One size of a product in the cart, at today's price."
 type CartLine {
       sku: String!
@@ -197,6 +214,11 @@ type Mutation {
       for the order and the cart is emptied.
       """
       checkout(cartId: String!): Order!
+      """
+      Starts paying a PENDING order you own (or resumes it, e.g. after a
+      declined card). Unpaid orders are cancelled after 30 minutes.
+      """
+      payOrder(orderId: String!): PaymentSession!
       "Owner can cancel a PENDING order; admins can also cancel PAID ones."
       cancelOrder(id: String!): Order!
       "Admin only."

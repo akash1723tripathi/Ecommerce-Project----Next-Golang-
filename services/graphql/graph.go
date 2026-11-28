@@ -6,6 +6,7 @@ import (
 	"github.com/akash1723tripathi/go-microservices/cart"
 	"github.com/akash1723tripathi/go-microservices/catalog"
 	"github.com/akash1723tripathi/go-microservices/order"
+	"github.com/akash1723tripathi/go-microservices/payment"
 )
 
 type Server struct {
@@ -13,9 +14,10 @@ type Server struct {
 	catalogClient *catalog.Client
 	orderClient   *order.Client
 	cartClient    *cart.Client
+	paymentClient *payment.Client
 }
 
-func NewGraphQLServer(accountUrl, catalogURL, orderURL, cartURL string) (*Server, error) {
+func NewGraphQLServer(accountUrl, catalogURL, orderURL, cartURL, paymentURL string) (*Server, error) {
 	// Connect to account service
 	accountClient, err := account.NewClient(accountUrl)
 	if err != nil {
@@ -43,11 +45,21 @@ func NewGraphQLServer(accountUrl, catalogURL, orderURL, cartURL string) (*Server
 		return nil, err
 	}
 
+	paymentClient, err := payment.NewClient(paymentURL)
+	if err != nil {
+		accountClient.Close()
+		catalogClient.Close()
+		orderClient.Close()
+		cartClient.Close()
+		return nil, err
+	}
+
 	return &Server{
 		accountClient: accountClient,
 		catalogClient: catalogClient,
 		orderClient:   orderClient,
 		cartClient:    cartClient,
+		paymentClient: paymentClient,
 	}, nil
 }
 

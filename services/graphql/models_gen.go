@@ -90,6 +90,21 @@ type PaginationInput struct {
 	Take *int `json:"take,omitempty"`
 }
 
+// What the browser needs to show Stripe's payment form (Stripe.js Payment
+// Element): pass clientSecret and publishableKey to Stripe.js. The order turns
+// PAID when Stripe confirms the payment to the backend.
+type PaymentSession struct {
+	PaymentID string `json:"paymentId"`
+	OrderID   string `json:"orderId"`
+	// requires_payment, succeeded, failed, canceled or refunded.
+	Status         string  `json:"status"`
+	Amount         float64 `json:"amount"`
+	AmountCents    int     `json:"amountCents"`
+	Currency       string  `json:"currency"`
+	ClientSecret   string  `json:"clientSecret"`
+	PublishableKey string  `json:"publishableKey"`
+}
+
 type Product struct {
 	ID          string `json:"id"`
 	Slug        string `json:"slug"`
