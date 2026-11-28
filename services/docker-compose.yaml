@@ -33,8 +33,27 @@ services:
       DATABASE_URL: postgres://postgres:postgres@order_db:5432/orders?sslmode=disable
       ACCOUNT_SERVICE_URL: account:8080
       CATALOG_SERVICE_URL: catalog:8080
+      # Unpaid orders are cancelled (stock released) after this long.
+      ORDER_PAYMENT_TIMEOUT: ${ORDER_PAYMENT_TIMEOUT:-30m}
+      ORDER_SWEEP_INTERVAL: ${ORDER_SWEEP_INTERVAL:-1m}
     depends_on: [account, catalog, order_db]
     ports: ["8083:8080"]
+  payment:
+    build:
+      context: .
+      dockerfile: payment/app.dockerfile
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@payment_db:5432/payments?sslmode=disable
+      ORDER_SERVICE_URL: order:8080
+      # Test keys only (sk_test_...); live keys are refused. Defaults use stripe-mock.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_stripemock}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-pk_test_stripemock}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:?set STRIPE_WEBHOOK_SECRET in services/.env (see .env.example)}
+      # Set STRIPE_API_URL= (empty) in .env to talk to the real Stripe test API.
+      STRIPE_API_URL: ${STRIPE_API_URL-http://stripe-mock:12111}
+    depends_on: [order, payment_db, stripe-mock]
+    # 8090 receives Stripe webhooks: stripe listen --forward-to localhost:8090/webhooks/stripe
+    ports: ["8085:8080", "8090:8090"]
   graphql:
     build:
       context: .
@@ -44,8 +63,9 @@ services:
       CATALOG_SERVICE_URL: catalog:8080
       ORDER_SERVICE_URL: order:8080
       CART_SERVICE_URL: cart:8080
+      PAYMENT_SERVICE_URL: payment:8080
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in services/.env (see .env.example)}
-    depends_on: [account, catalog, order, cart]
+    depends_on: [account, catalog, order, cart, payment]
     ports: ["8080:8080"]
   account_db:
     image: postgres:16-alpine
@@ -66,3 +86,10 @@ services:
     image: redis:7-alpine
     # Append-only file so carts survive a restart; evict nothing (carts expire by TTL).
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+  payment_db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_DB: payments, POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres }
+    volumes: ["./payment/up.sql:/docker-entrypoint-initdb.d/up.sql:ro"]
+  # Stripe's official API mock, so the stack runs without a Stripe account.
+  stripe-mock:
+    image: stripe/stripe-mock:v0.206.0
