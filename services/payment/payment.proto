@@ -1,0 +1,24 @@
+syntax = "proto3";
+package pb;
+
+option go_package = "github.com/akash1723tripathi/go-microservices/payment/pb";
+
+message PayOrderRequest {
+    string order_id = 1;
+    string account_id = 2; // the signed-in account; must own the order
+}
+
+// What the browser needs to show Stripe's payment form.
+message PaymentSession {
+    string payment_id = 1;
+    string order_id = 2;
+    string status = 3;
+    int64 amount_cents = 4;
+    string currency = 5;
+    string client_secret = 6;
+    string publishable_key = 7;
+}
+
+service PaymentService {
+    rpc PayOrder (PayOrderRequest) returns (PaymentSession);
+}
