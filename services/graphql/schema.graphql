@@ -1,8 +1,17 @@
 scalar Time
 
+enum Role {
+      CUSTOMER
+      ADMIN
+}
+
 type Account {
       id: String!
       name: String!
+      email: String!
+      role: Role!
+      createdAt: Time!
+      "Visible to the account owner and admins."
       orders: [Order!]!
 }
 
@@ -28,13 +37,33 @@ type OrderedProduct {
       quantity: Int!
 }
 
+"""
+Returned by register, login and refreshToken. Send accessToken as
+`Authorization: Bearer <accessToken>`; use refreshToken to get a new pair
+before accessTokenExpiresAt.
+"""
+type AuthPayload {
+      account: Account!
+      accessToken: String!
+      accessTokenExpiresAt: Time!
+      refreshToken: String!
+      refreshTokenExpiresAt: Time!
+}
+
 input PaginationInput {
       skip: Int
       take: Int
 }
 
-input AccountInput {
+input RegisterInput {
       name: String!
+      email: String!
+      password: String!
+}
+
+input LoginInput {
+      email: String!
+      password: String!
 }
 
 input ProductInput {
@@ -48,18 +77,26 @@ input OrderProductInput {
       quantity: Int!
 }
 
+"The order is placed for the signed-in account."
 input OrderInput {
-      accountId: String!
       products: [OrderProductInput!]!
 }
 
 type Mutation {
-      createAccount(account: AccountInput!): Account
+      register(input: RegisterInput!): AuthPayload!
+      login(input: LoginInput!): AuthPayload!
+      refreshToken(refreshToken: String!): AuthPayload!
+      logout(refreshToken: String!): Boolean!
+      "Admin only."
       createProduct(product: ProductInput!): Product
+      "Requires a signed-in account."
       createOrder(order: OrderInput!): Order
 }
 
 type Query {
+      "The signed-in account, or null when no access token is sent."
+      me: Account
+      "Admin only."
       accounts(pagination: PaginationInput, id: String): [Account!]!
       products(pagination: PaginationInput, query: String, id: String): [Product!]!
 }
