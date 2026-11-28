@@ -99,6 +99,11 @@ func TestCartLineLimit(t *testing.T) {
 	s, _ := newTestService(t)
 	ctx := context.Background()
 	c, _ := s.CreateCart(ctx)
+	// Checkout details live in the same hash and must not count as lines.
+	email, method := "a@b.co", "standard"
+	if _, err := s.SetDetails(ctx, c.ID, DetailsUpdate{Email: &email, DeliveryMethod: &method}); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < MaxLines; i++ {
 		if _, err := s.SetQuantity(ctx, c.ID, fmt.Sprintf("SKU-%d", i), 1); err != nil {
 			t.Fatal(err)
@@ -110,5 +115,38 @@ func TestCartLineLimit(t *testing.T) {
 	// Changing an existing line is still allowed when the cart is full.
 	if _, err := s.SetQuantity(ctx, c.ID, "SKU-0", 3); err != nil {
 		t.Fatalf("updating a line in a full cart: %v", err)
+	}
+}
+
+func TestCartDetails(t *testing.T) {
+	s, _ := newTestService(t)
+	ctx := context.Background()
+	c, _ := s.CreateCart(ctx)
+	email, ship, method, orderID := "a@b.co", `{"city":"Austin"}`, "standard", "order-1"
+	got, err := s.SetDetails(ctx, c.ID, DetailsUpdate{Email: &email, ShippingAddress: &ship, DeliveryMethod: &method})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Email != email || got.ShippingAddress != ship || got.DeliveryMethod != method || got.BillingAddress != "" {
+		t.Fatalf("details not stored: %+v", got.Details)
+	}
+	// Partial update keeps the other fields.
+	got, _ = s.SetDetails(ctx, c.ID, DetailsUpdate{OrderID: &orderID})
+	if got.Email != email || got.OrderID != orderID {
+		t.Fatalf("partial update lost fields: %+v", got.Details)
+	}
+	// Changing the lines unlinks the pending order.
+	got, _ = s.SetQuantity(ctx, c.ID, "A-9.0", 1)
+	if got.OrderID != "" || got.Email != email {
+		t.Fatalf("line change must clear only the order link: %+v", got.Details)
+	}
+	// Empty string clears a field; details never appear as lines.
+	empty := ""
+	got, _ = s.SetDetails(ctx, c.ID, DetailsUpdate{Email: &empty})
+	if got.Email != "" || len(got.Lines) != 1 {
+		t.Fatalf("clear failed or details leaked into lines: %+v", got)
+	}
+	if _, err := s.SetDetails(ctx, "AAAAAAAAAAAAAAAAAAAAAA", DetailsUpdate{Email: &email}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing cart: %v", err)
 	}
 }

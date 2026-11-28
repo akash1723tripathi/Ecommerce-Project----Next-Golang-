@@ -74,11 +74,16 @@ func (x *CartLine) GetQuantity() int32 {
 }
 
 type Cart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Lines         []*CartLine            `protobuf:"bytes,2,rep,name=lines,proto3" json:"lines,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Id                  string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Lines               []*CartLine            `protobuf:"bytes,2,rep,name=lines,proto3" json:"lines,omitempty"`
+	Email               string                 `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
+	ShippingAddressJson string                 `protobuf:"bytes,4,opt,name=shipping_address_json,json=shippingAddressJson,proto3" json:"shipping_address_json,omitempty"`
+	BillingAddressJson  string                 `protobuf:"bytes,5,opt,name=billing_address_json,json=billingAddressJson,proto3" json:"billing_address_json,omitempty"`
+	DeliveryMethod      string                 `protobuf:"bytes,6,opt,name=delivery_method,json=deliveryMethod,proto3" json:"delivery_method,omitempty"`
+	OrderId             string                 `protobuf:"bytes,7,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"` // pending order placed from this cart, if any
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Cart) Reset() {
@@ -125,6 +130,126 @@ func (x *Cart) GetLines() []*CartLine {
 	return nil
 }
 
+func (x *Cart) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
+func (x *Cart) GetShippingAddressJson() string {
+	if x != nil {
+		return x.ShippingAddressJson
+	}
+	return ""
+}
+
+func (x *Cart) GetBillingAddressJson() string {
+	if x != nil {
+		return x.BillingAddressJson
+	}
+	return ""
+}
+
+func (x *Cart) GetDeliveryMethod() string {
+	if x != nil {
+		return x.DeliveryMethod
+	}
+	return ""
+}
+
+func (x *Cart) GetOrderId() string {
+	if x != nil {
+		return x.OrderId
+	}
+	return ""
+}
+
+// Only the fields that are present change; an empty string clears a field.
+type SetDetailsRequest struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	CartId              string                 `protobuf:"bytes,1,opt,name=cart_id,json=cartId,proto3" json:"cart_id,omitempty"`
+	Email               *string                `protobuf:"bytes,2,opt,name=email,proto3,oneof" json:"email,omitempty"`
+	ShippingAddressJson *string                `protobuf:"bytes,3,opt,name=shipping_address_json,json=shippingAddressJson,proto3,oneof" json:"shipping_address_json,omitempty"`
+	BillingAddressJson  *string                `protobuf:"bytes,4,opt,name=billing_address_json,json=billingAddressJson,proto3,oneof" json:"billing_address_json,omitempty"`
+	DeliveryMethod      *string                `protobuf:"bytes,5,opt,name=delivery_method,json=deliveryMethod,proto3,oneof" json:"delivery_method,omitempty"`
+	OrderId             *string                `protobuf:"bytes,6,opt,name=order_id,json=orderId,proto3,oneof" json:"order_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *SetDetailsRequest) Reset() {
+	*x = SetDetailsRequest{}
+	mi := &file_cart_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDetailsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDetailsRequest) ProtoMessage() {}
+
+func (x *SetDetailsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cart_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDetailsRequest.ProtoReflect.Descriptor instead.
+func (*SetDetailsRequest) Descriptor() ([]byte, []int) {
+	return file_cart_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SetDetailsRequest) GetCartId() string {
+	if x != nil {
+		return x.CartId
+	}
+	return ""
+}
+
+func (x *SetDetailsRequest) GetEmail() string {
+	if x != nil && x.Email != nil {
+		return *x.Email
+	}
+	return ""
+}
+
+func (x *SetDetailsRequest) GetShippingAddressJson() string {
+	if x != nil && x.ShippingAddressJson != nil {
+		return *x.ShippingAddressJson
+	}
+	return ""
+}
+
+func (x *SetDetailsRequest) GetBillingAddressJson() string {
+	if x != nil && x.BillingAddressJson != nil {
+		return *x.BillingAddressJson
+	}
+	return ""
+}
+
+func (x *SetDetailsRequest) GetDeliveryMethod() string {
+	if x != nil && x.DeliveryMethod != nil {
+		return *x.DeliveryMethod
+	}
+	return ""
+}
+
+func (x *SetDetailsRequest) GetOrderId() string {
+	if x != nil && x.OrderId != nil {
+		return *x.OrderId
+	}
+	return ""
+}
+
 type CreateCartRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -133,7 +258,7 @@ type CreateCartRequest struct {
 
 func (x *CreateCartRequest) Reset() {
 	*x = CreateCartRequest{}
-	mi := &file_cart_proto_msgTypes[2]
+	mi := &file_cart_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -145,7 +270,7 @@ func (x *CreateCartRequest) String() string {
 func (*CreateCartRequest) ProtoMessage() {}
 
 func (x *CreateCartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cart_proto_msgTypes[2]
+	mi := &file_cart_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -158,7 +283,7 @@ func (x *CreateCartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCartRequest.ProtoReflect.Descriptor instead.
 func (*CreateCartRequest) Descriptor() ([]byte, []int) {
-	return file_cart_proto_rawDescGZIP(), []int{2}
+	return file_cart_proto_rawDescGZIP(), []int{3}
 }
 
 type GetCartRequest struct {
@@ -170,7 +295,7 @@ type GetCartRequest struct {
 
 func (x *GetCartRequest) Reset() {
 	*x = GetCartRequest{}
-	mi := &file_cart_proto_msgTypes[3]
+	mi := &file_cart_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -182,7 +307,7 @@ func (x *GetCartRequest) String() string {
 func (*GetCartRequest) ProtoMessage() {}
 
 func (x *GetCartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cart_proto_msgTypes[3]
+	mi := &file_cart_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -195,7 +320,7 @@ func (x *GetCartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCartRequest.ProtoReflect.Descriptor instead.
 func (*GetCartRequest) Descriptor() ([]byte, []int) {
-	return file_cart_proto_rawDescGZIP(), []int{3}
+	return file_cart_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetCartRequest) GetId() string {
@@ -217,7 +342,7 @@ type SetQuantityRequest struct {
 
 func (x *SetQuantityRequest) Reset() {
 	*x = SetQuantityRequest{}
-	mi := &file_cart_proto_msgTypes[4]
+	mi := &file_cart_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -229,7 +354,7 @@ func (x *SetQuantityRequest) String() string {
 func (*SetQuantityRequest) ProtoMessage() {}
 
 func (x *SetQuantityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cart_proto_msgTypes[4]
+	mi := &file_cart_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -242,7 +367,7 @@ func (x *SetQuantityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetQuantityRequest.ProtoReflect.Descriptor instead.
 func (*SetQuantityRequest) Descriptor() ([]byte, []int) {
-	return file_cart_proto_rawDescGZIP(), []int{4}
+	return file_cart_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SetQuantityRequest) GetCartId() string {
@@ -275,7 +400,7 @@ type DeleteCartRequest struct {
 
 func (x *DeleteCartRequest) Reset() {
 	*x = DeleteCartRequest{}
-	mi := &file_cart_proto_msgTypes[5]
+	mi := &file_cart_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -287,7 +412,7 @@ func (x *DeleteCartRequest) String() string {
 func (*DeleteCartRequest) ProtoMessage() {}
 
 func (x *DeleteCartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cart_proto_msgTypes[5]
+	mi := &file_cart_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -300,7 +425,7 @@ func (x *DeleteCartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCartRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCartRequest) Descriptor() ([]byte, []int) {
-	return file_cart_proto_rawDescGZIP(), []int{5}
+	return file_cart_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DeleteCartRequest) GetId() string {
@@ -318,7 +443,7 @@ type DeleteCartResponse struct {
 
 func (x *DeleteCartResponse) Reset() {
 	*x = DeleteCartResponse{}
-	mi := &file_cart_proto_msgTypes[6]
+	mi := &file_cart_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -330,7 +455,7 @@ func (x *DeleteCartResponse) String() string {
 func (*DeleteCartResponse) ProtoMessage() {}
 
 func (x *DeleteCartResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cart_proto_msgTypes[6]
+	mi := &file_cart_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -343,7 +468,7 @@ func (x *DeleteCartResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCartResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCartResponse) Descriptor() ([]byte, []int) {
-	return file_cart_proto_rawDescGZIP(), []int{6}
+	return file_cart_proto_rawDescGZIP(), []int{7}
 }
 
 var File_cart_proto protoreflect.FileDescriptor
@@ -354,10 +479,27 @@ const file_cart_proto_rawDesc = "" +
 	"cart.proto\x12\x02pb\"8\n" +
 	"\bCartLine\x12\x10\n" +
 	"\x03sku\x18\x01 \x01(\tR\x03sku\x12\x1a\n" +
-	"\bquantity\x18\x02 \x01(\x05R\bquantity\":\n" +
+	"\bquantity\x18\x02 \x01(\x05R\bquantity\"\xfa\x01\n" +
 	"\x04Cart\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\"\n" +
-	"\x05lines\x18\x02 \x03(\v2\f.pb.CartLineR\x05lines\"\x13\n" +
+	"\x05lines\x18\x02 \x03(\v2\f.pb.CartLineR\x05lines\x12\x14\n" +
+	"\x05email\x18\x03 \x01(\tR\x05email\x122\n" +
+	"\x15shipping_address_json\x18\x04 \x01(\tR\x13shippingAddressJson\x120\n" +
+	"\x14billing_address_json\x18\x05 \x01(\tR\x12billingAddressJson\x12'\n" +
+	"\x0fdelivery_method\x18\x06 \x01(\tR\x0edeliveryMethod\x12\x19\n" +
+	"\border_id\x18\a \x01(\tR\aorderId\"\xe3\x02\n" +
+	"\x11SetDetailsRequest\x12\x17\n" +
+	"\acart_id\x18\x01 \x01(\tR\x06cartId\x12\x19\n" +
+	"\x05email\x18\x02 \x01(\tH\x00R\x05email\x88\x01\x01\x127\n" +
+	"\x15shipping_address_json\x18\x03 \x01(\tH\x01R\x13shippingAddressJson\x88\x01\x01\x125\n" +
+	"\x14billing_address_json\x18\x04 \x01(\tH\x02R\x12billingAddressJson\x88\x01\x01\x12,\n" +
+	"\x0fdelivery_method\x18\x05 \x01(\tH\x03R\x0edeliveryMethod\x88\x01\x01\x12\x1e\n" +
+	"\border_id\x18\x06 \x01(\tH\x04R\aorderId\x88\x01\x01B\b\n" +
+	"\x06_emailB\x18\n" +
+	"\x16_shipping_address_jsonB\x17\n" +
+	"\x15_billing_address_jsonB\x12\n" +
+	"\x10_delivery_methodB\v\n" +
+	"\t_order_id\"\x13\n" +
 	"\x11CreateCartRequest\" \n" +
 	"\x0eGetCartRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"[\n" +
@@ -367,14 +509,16 @@ const file_cart_proto_rawDesc = "" +
 	"\bquantity\x18\x03 \x01(\x05R\bquantity\"#\n" +
 	"\x11DeleteCartRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x14\n" +
-	"\x12DeleteCartResponse2\xd3\x01\n" +
+	"\x12DeleteCartResponse2\x82\x02\n" +
 	"\vCartService\x12-\n" +
 	"\n" +
 	"CreateCart\x12\x15.pb.CreateCartRequest\x1a\b.pb.Cart\x12'\n" +
 	"\aGetCart\x12\x12.pb.GetCartRequest\x1a\b.pb.Cart\x12/\n" +
 	"\vSetQuantity\x12\x16.pb.SetQuantityRequest\x1a\b.pb.Cart\x12;\n" +
 	"\n" +
-	"DeleteCart\x12\x15.pb.DeleteCartRequest\x1a\x16.pb.DeleteCartResponseB7Z5github.com/akash1723tripathi/go-microservices/cart/pbb\x06proto3"
+	"DeleteCart\x12\x15.pb.DeleteCartRequest\x1a\x16.pb.DeleteCartResponse\x12-\n" +
+	"\n" +
+	"SetDetails\x12\x15.pb.SetDetailsRequest\x1a\b.pb.CartB7Z5github.com/akash1723tripathi/go-microservices/cart/pbb\x06proto3"
 
 var (
 	file_cart_proto_rawDescOnce sync.Once
@@ -388,28 +532,31 @@ func file_cart_proto_rawDescGZIP() []byte {
 	return file_cart_proto_rawDescData
 }
 
-var file_cart_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_cart_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_cart_proto_goTypes = []any{
 	(*CartLine)(nil),           // 0: pb.CartLine
 	(*Cart)(nil),               // 1: pb.Cart
-	(*CreateCartRequest)(nil),  // 2: pb.CreateCartRequest
-	(*GetCartRequest)(nil),     // 3: pb.GetCartRequest
-	(*SetQuantityRequest)(nil), // 4: pb.SetQuantityRequest
-	(*DeleteCartRequest)(nil),  // 5: pb.DeleteCartRequest
-	(*DeleteCartResponse)(nil), // 6: pb.DeleteCartResponse
+	(*SetDetailsRequest)(nil),  // 2: pb.SetDetailsRequest
+	(*CreateCartRequest)(nil),  // 3: pb.CreateCartRequest
+	(*GetCartRequest)(nil),     // 4: pb.GetCartRequest
+	(*SetQuantityRequest)(nil), // 5: pb.SetQuantityRequest
+	(*DeleteCartRequest)(nil),  // 6: pb.DeleteCartRequest
+	(*DeleteCartResponse)(nil), // 7: pb.DeleteCartResponse
 }
 var file_cart_proto_depIdxs = []int32{
 	0, // 0: pb.Cart.lines:type_name -> pb.CartLine
-	2, // 1: pb.CartService.CreateCart:input_type -> pb.CreateCartRequest
-	3, // 2: pb.CartService.GetCart:input_type -> pb.GetCartRequest
-	4, // 3: pb.CartService.SetQuantity:input_type -> pb.SetQuantityRequest
-	5, // 4: pb.CartService.DeleteCart:input_type -> pb.DeleteCartRequest
-	1, // 5: pb.CartService.CreateCart:output_type -> pb.Cart
-	1, // 6: pb.CartService.GetCart:output_type -> pb.Cart
-	1, // 7: pb.CartService.SetQuantity:output_type -> pb.Cart
-	6, // 8: pb.CartService.DeleteCart:output_type -> pb.DeleteCartResponse
-	5, // [5:9] is the sub-list for method output_type
-	1, // [1:5] is the sub-list for method input_type
+	3, // 1: pb.CartService.CreateCart:input_type -> pb.CreateCartRequest
+	4, // 2: pb.CartService.GetCart:input_type -> pb.GetCartRequest
+	5, // 3: pb.CartService.SetQuantity:input_type -> pb.SetQuantityRequest
+	6, // 4: pb.CartService.DeleteCart:input_type -> pb.DeleteCartRequest
+	2, // 5: pb.CartService.SetDetails:input_type -> pb.SetDetailsRequest
+	1, // 6: pb.CartService.CreateCart:output_type -> pb.Cart
+	1, // 7: pb.CartService.GetCart:output_type -> pb.Cart
+	1, // 8: pb.CartService.SetQuantity:output_type -> pb.Cart
+	7, // 9: pb.CartService.DeleteCart:output_type -> pb.DeleteCartResponse
+	1, // 10: pb.CartService.SetDetails:output_type -> pb.Cart
+	6, // [6:11] is the sub-list for method output_type
+	1, // [1:6] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -420,13 +567,14 @@ func file_cart_proto_init() {
 	if File_cart_proto != nil {
 		return
 	}
+	file_cart_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cart_proto_rawDesc), len(file_cart_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

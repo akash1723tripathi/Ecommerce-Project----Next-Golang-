@@ -11,6 +11,21 @@ message CartLine {
 message Cart {
     string id = 1;
     repeated CartLine lines = 2;
+    string email = 3;
+    string shipping_address_json = 4;
+    string billing_address_json = 5;
+    string delivery_method = 6;
+    string order_id = 7; // pending order placed from this cart, if any
+}
+
+// Only the fields that are present change; an empty string clears a field.
+message SetDetailsRequest {
+    string cart_id = 1;
+    optional string email = 2;
+    optional string shipping_address_json = 3;
+    optional string billing_address_json = 4;
+    optional string delivery_method = 5;
+    optional string order_id = 6;
 }
 
 message CreateCartRequest {}
@@ -37,4 +52,5 @@ service CartService {
     rpc GetCart (GetCartRequest) returns (Cart);
     rpc SetQuantity (SetQuantityRequest) returns (Cart);
     rpc DeleteCart (DeleteCartRequest) returns (DeleteCartResponse);
+    rpc SetDetails (SetDetailsRequest) returns (Cart);
 }

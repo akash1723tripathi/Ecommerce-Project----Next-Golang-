@@ -44,7 +44,9 @@ func toStatus(err error) error {
 }
 
 func toProto(c *Cart) *pb.Cart {
-	out := &pb.Cart{Id: c.ID, Lines: make([]*pb.CartLine, 0, len(c.Lines))}
+	out := &pb.Cart{Id: c.ID, Lines: make([]*pb.CartLine, 0, len(c.Lines)), Email: c.Email,
+		ShippingAddressJson: c.ShippingAddress, BillingAddressJson: c.BillingAddress,
+		DeliveryMethod: c.DeliveryMethod, OrderId: c.OrderID}
 	for _, l := range c.Lines {
 		out.Lines = append(out.Lines, &pb.CartLine{Sku: l.SKU, Quantity: l.Quantity})
 	}
@@ -80,4 +82,18 @@ func (s *grpcServer) DeleteCart(ctx context.Context, r *pb.DeleteCartRequest) (*
 		return nil, toStatus(err)
 	}
 	return &pb.DeleteCartResponse{}, nil
+}
+
+func (s *grpcServer) SetDetails(ctx context.Context, r *pb.SetDetailsRequest) (*pb.Cart, error) {
+	c, err := s.service.SetDetails(ctx, r.GetCartId(), DetailsUpdate{
+		Email:           r.Email,
+		ShippingAddress: r.ShippingAddressJson,
+		BillingAddress:  r.BillingAddressJson,
+		DeliveryMethod:  r.DeliveryMethod,
+		OrderID:         r.OrderId,
+	})
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return toProto(c), nil
 }

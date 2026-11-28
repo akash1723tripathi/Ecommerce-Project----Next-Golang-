@@ -23,6 +23,7 @@ const (
 	CartService_GetCart_FullMethodName     = "/pb.CartService/GetCart"
 	CartService_SetQuantity_FullMethodName = "/pb.CartService/SetQuantity"
 	CartService_DeleteCart_FullMethodName  = "/pb.CartService/DeleteCart"
+	CartService_SetDetails_FullMethodName  = "/pb.CartService/SetDetails"
 )
 
 // CartServiceClient is the client API for CartService service.
@@ -33,6 +34,7 @@ type CartServiceClient interface {
 	GetCart(ctx context.Context, in *GetCartRequest, opts ...grpc.CallOption) (*Cart, error)
 	SetQuantity(ctx context.Context, in *SetQuantityRequest, opts ...grpc.CallOption) (*Cart, error)
 	DeleteCart(ctx context.Context, in *DeleteCartRequest, opts ...grpc.CallOption) (*DeleteCartResponse, error)
+	SetDetails(ctx context.Context, in *SetDetailsRequest, opts ...grpc.CallOption) (*Cart, error)
 }
 
 type cartServiceClient struct {
@@ -83,6 +85,16 @@ func (c *cartServiceClient) DeleteCart(ctx context.Context, in *DeleteCartReques
 	return out, nil
 }
 
+func (c *cartServiceClient) SetDetails(ctx context.Context, in *SetDetailsRequest, opts ...grpc.CallOption) (*Cart, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Cart)
+	err := c.cc.Invoke(ctx, CartService_SetDetails_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CartServiceServer is the server API for CartService service.
 // All implementations must embed UnimplementedCartServiceServer
 // for forward compatibility.
@@ -91,6 +103,7 @@ type CartServiceServer interface {
 	GetCart(context.Context, *GetCartRequest) (*Cart, error)
 	SetQuantity(context.Context, *SetQuantityRequest) (*Cart, error)
 	DeleteCart(context.Context, *DeleteCartRequest) (*DeleteCartResponse, error)
+	SetDetails(context.Context, *SetDetailsRequest) (*Cart, error)
 	mustEmbedUnimplementedCartServiceServer()
 }
 
@@ -112,6 +125,9 @@ func (UnimplementedCartServiceServer) SetQuantity(context.Context, *SetQuantityR
 }
 func (UnimplementedCartServiceServer) DeleteCart(context.Context, *DeleteCartRequest) (*DeleteCartResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteCart not implemented")
+}
+func (UnimplementedCartServiceServer) SetDetails(context.Context, *SetDetailsRequest) (*Cart, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetDetails not implemented")
 }
 func (UnimplementedCartServiceServer) mustEmbedUnimplementedCartServiceServer() {}
 func (UnimplementedCartServiceServer) testEmbeddedByValue()                     {}
@@ -206,6 +222,24 @@ func _CartService_DeleteCart_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CartService_SetDetails_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetDetailsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CartServiceServer).SetDetails(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CartService_SetDetails_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CartServiceServer).SetDetails(ctx, req.(*SetDetailsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CartService_ServiceDesc is the grpc.ServiceDesc for CartService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,6 +262,10 @@ var CartService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteCart",
 			Handler:    _CartService_DeleteCart_Handler,
+		},
+		{
+			MethodName: "SetDetails",
+			Handler:    _CartService_SetDetails_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

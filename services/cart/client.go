@@ -24,7 +24,10 @@ func NewClient(url string) (*Client, error) {
 func (c *Client) Close() { c.conn.Close() }
 
 func fromProto(p *pb.Cart) *Cart {
-	out := &Cart{ID: p.GetId(), Lines: make([]Line, 0, len(p.GetLines()))}
+	out := &Cart{ID: p.GetId(), Lines: make([]Line, 0, len(p.GetLines())), Details: Details{
+		Email: p.GetEmail(), ShippingAddress: p.GetShippingAddressJson(), BillingAddress: p.GetBillingAddressJson(),
+		DeliveryMethod: p.GetDeliveryMethod(), OrderID: p.GetOrderId(),
+	}}
 	for _, l := range p.GetLines() {
 		out.Lines = append(out.Lines, Line{SKU: l.GetSku(), Quantity: l.GetQuantity()})
 	}
@@ -58,4 +61,15 @@ func (c *Client) SetQuantity(ctx context.Context, id, sku string, quantity int32
 func (c *Client) DeleteCart(ctx context.Context, id string) error {
 	_, err := c.service.DeleteCart(ctx, &pb.DeleteCartRequest{Id: id})
 	return err
+}
+
+func (c *Client) SetDetails(ctx context.Context, id string, u DetailsUpdate) (*Cart, error) {
+	r, err := c.service.SetDetails(ctx, &pb.SetDetailsRequest{
+		CartId: id, Email: u.Email, ShippingAddressJson: u.ShippingAddress, BillingAddressJson: u.BillingAddress,
+		DeliveryMethod: u.DeliveryMethod, OrderId: u.OrderID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return fromProto(r), nil
 }
