@@ -19,7 +19,7 @@ type productVerifier struct {
 	err      error
 }
 
-func (p productVerifier) GetProducts(context.Context, uint64, uint64, []string, string) ([]catalog.Product, error) {
+func (p productVerifier) GetProductsByIDs(context.Context, []string) ([]catalog.Product, error) {
 	return p.products, p.err
 }
 
@@ -37,7 +37,7 @@ func (r *orderRepository) ListOrdersByAccountID(context.Context, string, uint64,
 
 func TestPostOrderCalculatesTotalAndSnapshotsProducts(t *testing.T) {
 	repo := &orderRepository{}
-	s := NewService(repo, accountVerifier{}, productVerifier{products: []catalog.Product{{ID: "p1", Name: "Book", Price: 12.5}, {ID: "p2", Name: "Pen", Price: 2}}})
+	s := NewService(repo, accountVerifier{}, productVerifier{products: []catalog.Product{{ID: "p1", Name: "Pace Runner", PriceCents: 1250}, {ID: "p2", Name: "Laces", PriceCents: 200}}})
 	o, err := s.PostOrder(context.Background(), "a", []OrderedProduct{{ID: "p1", Quantity: 2}, {ID: "p2", Quantity: 3}})
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestPostOrderCalculatesTotalAndSnapshotsProducts(t *testing.T) {
 	if o.TotalPrice != 31 {
 		t.Fatalf("total = %v, want 31", o.TotalPrice)
 	}
-	if len(o.Products) != 2 || o.Products[0].Name != "Book" || o.Products[0].Quantity != 2 {
+	if len(o.Products) != 2 || o.Products[0].Name != "Pace Runner" || o.Products[0].Quantity != 2 {
 		t.Fatalf("unexpected products: %+v", o.Products)
 	}
 	if repo.saved == nil || repo.saved.ID != o.ID {

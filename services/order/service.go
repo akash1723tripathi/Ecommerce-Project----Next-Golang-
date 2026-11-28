@@ -20,7 +20,7 @@ type AccountVerifier interface {
 	GetAccount(context.Context, string) (*account.Account, error)
 }
 type ProductVerifier interface {
-	GetProducts(context.Context, uint64, uint64, []string, string) ([]catalog.Product, error)
+	GetProductsByIDs(context.Context, []string) ([]catalog.Product, error)
 }
 
 type OrderedProduct struct {
@@ -66,7 +66,7 @@ func (s *orderService) PostOrder(ctx context.Context, accountID string, requeste
 		ids[i] = p.ID
 		quantities[p.ID] = p.Quantity
 	}
-	products, err := s.products.GetProducts(ctx, 0, uint64(len(ids)), ids, "")
+	products, err := s.products.GetProductsByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -79,8 +79,10 @@ func (s *orderService) PostOrder(ctx context.Context, accountID string, requeste
 		if q == 0 {
 			return nil, ErrProductNotFound
 		}
-		o.Products = append(o.Products, OrderedProduct{ID: p.ID, Name: p.Name, Description: p.Description, Price: p.Price, Quantity: q})
-		o.TotalPrice += p.Price * float64(q)
+		// Orders still store dollars; they move to cents with sizes in the cart step.
+		price := float64(p.PriceCents) / 100
+		o.Products = append(o.Products, OrderedProduct{ID: p.ID, Name: p.Name, Description: p.Description, Price: price, Quantity: q})
+		o.TotalPrice += price * float64(q)
 	}
 	if err := s.repository.PutOrder(ctx, *o); err != nil {
 		return nil, err
