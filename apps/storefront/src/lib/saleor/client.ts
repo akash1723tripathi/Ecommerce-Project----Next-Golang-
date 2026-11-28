@@ -3,6 +3,7 @@ import "server-only";
 import { io } from "next/cache";
 import packageJson from "../../../package.json";
 import { type TypedDocumentString } from "../../gql/graphql";
+import { isGoBackend } from "../go-backend/gateway";
 import { recordResponse, takeReplay } from "./fixtures";
 import { recordSaleorCall } from "./ledger";
 
@@ -263,8 +264,9 @@ async function fetchWithRetry(
 	variablesForLog?: string,
 	retry?: RetryOverrides,
 ): Promise<FetchResult> {
-	const url = process.env.NEXT_PUBLIC_SALEOR_API_URL;
-	if (!url) {
+	const goBackend = isGoBackend();
+	const url = process.env.NEXT_PUBLIC_SALEOR_API_URL ?? "";
+	if (!url && !goBackend) {
 		return networkError("Missing NEXT_PUBLIC_SALEOR_API_URL env variable");
 	}
 
@@ -278,7 +280,11 @@ async function fetchWithRetry(
 		try {
 			let response: Response;
 
-			if (auth === "session") {
+			if (goBackend) {
+				// Stride: answered by the Go gateway through the Saleor-shaped adapter.
+				const { goResponse } = await import("@/lib/go-backend/respond");
+				response = await goResponse(operationName, requestBody);
+			} else if (auth === "session") {
 				const { getServerAuthClient } = await import("@/lib/auth/server");
 				const client = await getServerAuthClient();
 				if (retry?.abortSession) {
