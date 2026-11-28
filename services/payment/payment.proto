@@ -19,6 +19,14 @@ message PaymentSession {
     string publishable_key = 7;
 }
 
+message GetConfigRequest {}
+
+// Public payment settings the browser needs before an order exists.
+message PaymentConfig {
+    string publishable_key = 1;
+}
+
 service PaymentService {
     rpc PayOrder (PayOrderRequest) returns (PaymentSession);
+    rpc GetConfig (GetConfigRequest) returns (PaymentConfig);
 }

@@ -46,6 +46,10 @@ func toStatus(err error) error {
 	return status.Error(codes.Internal, "internal error")
 }
 
+func (s *grpcServer) GetConfig(context.Context, *pb.GetConfigRequest) (*pb.PaymentConfig, error) {
+	return &pb.PaymentConfig{PublishableKey: s.service.PublishableKey()}, nil
+}
+
 func (s *grpcServer) PayOrder(ctx context.Context, r *pb.PayOrderRequest) (*pb.PaymentSession, error) {
 	sess, err := s.service.PayOrder(ctx, r.GetOrderId(), r.GetAccountId())
 	if err != nil {

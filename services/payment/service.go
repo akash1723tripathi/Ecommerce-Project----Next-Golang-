@@ -88,6 +88,8 @@ type Service interface {
 	// HandleIntentEvent applies a verified webhook event. Returning an error
 	// makes Stripe retry the delivery later.
 	HandleIntentEvent(ctx context.Context, e IntentEvent) error
+	// PublishableKey is the Stripe key the browser uses (safe to share).
+	PublishableKey() string
 }
 
 type service struct {
@@ -101,6 +103,8 @@ type service struct {
 func NewService(repo Repository, provider Provider, orders Orders, publishableKey string) Service {
 	return &service{repo: repo, provider: provider, orders: orders, publishableKey: publishableKey, now: time.Now}
 }
+
+func (s *service) PublishableKey() string { return s.publishableKey }
 
 func (s *service) PayOrder(ctx context.Context, orderID, accountID string) (*Session, error) {
 	o, err := s.orders.GetOrder(ctx, orderID)

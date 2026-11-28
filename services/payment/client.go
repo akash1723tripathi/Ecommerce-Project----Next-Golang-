@@ -40,3 +40,11 @@ func (c *Client) PayOrder(ctx context.Context, orderID, accountID string) (*Sess
 		PublishableKey: r.GetPublishableKey(),
 	}, nil
 }
+
+func (c *Client) PublishableKey(ctx context.Context) (string, error) {
+	r, err := c.service.GetConfig(ctx, &pb.GetConfigRequest{})
+	if err != nil {
+		return "", err
+	}
+	return r.GetPublishableKey(), nil
+}

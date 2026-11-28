@@ -166,6 +166,87 @@ func (x *PaymentSession) GetPublishableKey() string {
 	return ""
 }
 
+type GetConfigRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetConfigRequest) Reset() {
+	*x = GetConfigRequest{}
+	mi := &file_payment_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConfigRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConfigRequest) ProtoMessage() {}
+
+func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConfigRequest.ProtoReflect.Descriptor instead.
+func (*GetConfigRequest) Descriptor() ([]byte, []int) {
+	return file_payment_proto_rawDescGZIP(), []int{2}
+}
+
+// Public payment settings the browser needs before an order exists.
+type PaymentConfig struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	PublishableKey string                 `protobuf:"bytes,1,opt,name=publishable_key,json=publishableKey,proto3" json:"publishable_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PaymentConfig) Reset() {
+	*x = PaymentConfig{}
+	mi := &file_payment_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PaymentConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PaymentConfig) ProtoMessage() {}
+
+func (x *PaymentConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_payment_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PaymentConfig.ProtoReflect.Descriptor instead.
+func (*PaymentConfig) Descriptor() ([]byte, []int) {
+	return file_payment_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PaymentConfig) GetPublishableKey() string {
+	if x != nil {
+		return x.PublishableKey
+	}
+	return ""
+}
+
 var File_payment_proto protoreflect.FileDescriptor
 
 const file_payment_proto_rawDesc = "" +
@@ -183,9 +264,13 @@ const file_payment_proto_rawDesc = "" +
 	"\famount_cents\x18\x04 \x01(\x03R\vamountCents\x12\x1a\n" +
 	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12#\n" +
 	"\rclient_secret\x18\x06 \x01(\tR\fclientSecret\x12'\n" +
-	"\x0fpublishable_key\x18\a \x01(\tR\x0epublishableKey2E\n" +
+	"\x0fpublishable_key\x18\a \x01(\tR\x0epublishableKey\"\x12\n" +
+	"\x10GetConfigRequest\"8\n" +
+	"\rPaymentConfig\x12'\n" +
+	"\x0fpublishable_key\x18\x01 \x01(\tR\x0epublishableKey2{\n" +
 	"\x0ePaymentService\x123\n" +
-	"\bPayOrder\x12\x13.pb.PayOrderRequest\x1a\x12.pb.PaymentSessionB:Z8github.com/akash1723tripathi/go-microservices/payment/pbb\x06proto3"
+	"\bPayOrder\x12\x13.pb.PayOrderRequest\x1a\x12.pb.PaymentSession\x124\n" +
+	"\tGetConfig\x12\x14.pb.GetConfigRequest\x1a\x11.pb.PaymentConfigB:Z8github.com/akash1723tripathi/go-microservices/payment/pbb\x06proto3"
 
 var (
 	file_payment_proto_rawDescOnce sync.Once
@@ -199,16 +284,20 @@ func file_payment_proto_rawDescGZIP() []byte {
 	return file_payment_proto_rawDescData
 }
 
-var file_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_payment_proto_goTypes = []any{
-	(*PayOrderRequest)(nil), // 0: pb.PayOrderRequest
-	(*PaymentSession)(nil),  // 1: pb.PaymentSession
+	(*PayOrderRequest)(nil),  // 0: pb.PayOrderRequest
+	(*PaymentSession)(nil),   // 1: pb.PaymentSession
+	(*GetConfigRequest)(nil), // 2: pb.GetConfigRequest
+	(*PaymentConfig)(nil),    // 3: pb.PaymentConfig
 }
 var file_payment_proto_depIdxs = []int32{
 	0, // 0: pb.PaymentService.PayOrder:input_type -> pb.PayOrderRequest
-	1, // 1: pb.PaymentService.PayOrder:output_type -> pb.PaymentSession
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
+	2, // 1: pb.PaymentService.GetConfig:input_type -> pb.GetConfigRequest
+	1, // 2: pb.PaymentService.PayOrder:output_type -> pb.PaymentSession
+	3, // 3: pb.PaymentService.GetConfig:output_type -> pb.PaymentConfig
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -225,7 +314,7 @@ func file_payment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_payment_proto_rawDesc), len(file_payment_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
