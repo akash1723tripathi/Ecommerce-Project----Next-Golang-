@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rejectIfRateLimited } from "@/lib/auth/auth-rate-limit";
 import { isAllowedRedirectUrl } from "@/lib/auth/validate-redirect-url";
+import { goRegister } from "@/lib/go-backend/auth";
+import { isGoBackend } from "@/lib/go-backend/gateway";
 import { rawMutation, asValidationError, getUserMessage } from "@/lib/saleor";
 
 const REGISTER_MUTATION = `
@@ -74,6 +76,14 @@ export async function POST(request: NextRequest) {
 			},
 			{ status: 400 },
 		);
+	}
+
+	if (isGoBackend()) {
+		const registered = await goRegister(body);
+		if (!registered.ok) {
+			return NextResponse.json({ errors: registered.errors }, { status: 400 });
+		}
+		return NextResponse.json({ user: registered.user, message: "Account created. You can sign in now." });
 	}
 
 	const result = await rawMutation<AccountRegisterResult>({

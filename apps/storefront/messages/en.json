@@ -265,7 +265,7 @@
 			"submit": "Create Account",
 			"submitting": "Creating account…",
 			"successTitle": "Account Created!",
-			"successBody": "Please check your email to verify your account.",
+			"successBody": "Your account is ready. Sign in to start shopping.",
 			"goToSignIn": "Go to Sign In",
 			"terms": "By creating an account, you agree to our <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.",
 			"termsLink": "Terms of Service",

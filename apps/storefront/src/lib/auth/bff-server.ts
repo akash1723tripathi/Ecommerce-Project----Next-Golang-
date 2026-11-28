@@ -2,6 +2,8 @@ import "server-only";
 
 import { mapSaleorAuthErrors } from "./auth-api-utils";
 import type { AuthApiError } from "./auth-api-types";
+import { goSignIn, goSignOut } from "@/lib/go-backend/auth";
+import { isGoBackend } from "@/lib/go-backend/gateway";
 import { getServerAuthClient } from "./server";
 
 export type { AuthApiError };
@@ -11,6 +13,7 @@ export async function signInWithPassword(
 	email: string,
 	password: string,
 ): Promise<{ ok: true } | { ok: false; errors: AuthApiError[] }> {
+	if (isGoBackend()) return goSignIn(email, password);
 	const authClient = await getServerAuthClient();
 	const result = await authClient.signIn({ email, password });
 	const tokenCreate = result.data?.tokenCreate;
@@ -49,5 +52,6 @@ export async function resetPasswordWithToken(
 
 /** Clear Saleor auth cookies for the current session. */
 export async function signOutSession(): Promise<void> {
+	if (isGoBackend()) return goSignOut();
 	(await getServerAuthClient()).signOut();
 }
