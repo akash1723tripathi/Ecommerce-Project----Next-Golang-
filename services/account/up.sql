@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   expires_at TIMESTAMPTZ NOT NULL,
   revoked_at TIMESTAMPTZ,
+  -- Set when the token was rotated (not when signed out); see RefreshReuseGrace.
+  replaced_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS refresh_tokens_account_idx ON refresh_tokens(account_id);

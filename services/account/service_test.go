@@ -12,9 +12,10 @@ import (
 )
 
 type storedToken struct {
-	accountID string
-	expiresAt time.Time
-	revoked   bool
+	accountID  string
+	expiresAt  time.Time
+	revoked    bool
+	replacedAt time.Time
 }
 
 // memoryRepository mirrors the Postgres repository's rules in memory.
@@ -83,7 +84,8 @@ func (m *memoryRepository) RotateRefreshToken(_ context.Context, oldHash, newHas
 	if !ok {
 		return "", ErrRefreshTokenUnknown
 	}
-	if t.revoked {
+	inGrace := !t.replacedAt.IsZero() && now.Sub(t.replacedAt) <= RefreshReuseGrace
+	if t.revoked && !inGrace {
 		for _, other := range m.tokens {
 			if other.accountID == t.accountID {
 				other.revoked = true
@@ -94,7 +96,9 @@ func (m *memoryRepository) RotateRefreshToken(_ context.Context, oldHash, newHas
 	if !t.expiresAt.After(now) {
 		return "", ErrRefreshTokenUnknown
 	}
-	t.revoked = true
+	if !inGrace {
+		t.revoked, t.replacedAt = true, now
+	}
 	m.tokens[newHash] = &storedToken{accountID: t.accountID, expiresAt: exp}
 	return t.accountID, nil
 }
@@ -208,13 +212,50 @@ func TestRefreshRotatesAndDetectsReuse(t *testing.T) {
 	if second.RefreshToken == first.RefreshToken {
 		t.Fatal("refresh must issue a new refresh token")
 	}
-	// Presenting the rotated token again revokes every session of the account...
+	// After the grace window, presenting the rotated token again revokes every
+	// session of the account...
+	later := time.Now().Add(RefreshReuseGrace + time.Second)
+	s.now = func() time.Time { return later }
 	if _, err := s.Refresh(ctx, first.RefreshToken); !errors.Is(err, ErrRefreshTokenReused) {
 		t.Fatalf("reuse err = %v, want ErrRefreshTokenReused", err)
 	}
 	// ...including the newest one.
 	if _, err := s.Refresh(ctx, second.RefreshToken); !errors.Is(err, ErrRefreshTokenReused) {
 		t.Fatalf("after reuse err = %v, want ErrRefreshTokenReused", err)
+	}
+}
+
+func TestRefreshGraceAllowsParallelRefresh(t *testing.T) {
+	s, _ := newTestService(t)
+	first, _ := s.Register(ctx, "A", "a@b.co", "password123")
+	start := time.Now()
+	s.now = func() time.Time { return start }
+	a, err := s.Refresh(ctx, first.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A second request racing with the same (just rotated) token, 2s later.
+	s.now = func() time.Time { return start.Add(2 * time.Second) }
+	b, err := s.Refresh(ctx, first.RefreshToken)
+	if err != nil {
+		t.Fatalf("parallel refresh inside the grace window must succeed: %v", err)
+	}
+	if _, err := s.Refresh(ctx, a.RefreshToken); err != nil {
+		t.Fatalf("first branch must stay valid: %v", err)
+	}
+	if _, err := s.Refresh(ctx, b.RefreshToken); err != nil {
+		t.Fatalf("second branch must stay valid: %v", err)
+	}
+}
+
+func TestRefreshAfterLogoutHasNoGrace(t *testing.T) {
+	s, _ := newTestService(t)
+	session, _ := s.Register(ctx, "A", "a@b.co", "password123")
+	if err := s.Logout(ctx, session.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Refresh(ctx, session.RefreshToken); err == nil {
+		t.Fatal("a signed-out token must never get a grace window")
 	}
 }
 

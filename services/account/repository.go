@@ -10,6 +10,11 @@ import (
 	"github.com/lib/pq"
 )
 
+// RefreshReuseGrace is how long a just-rotated refresh token may still be
+// exchanged, so parallel requests that refresh at the same moment do not
+// trip reuse detection. Real theft is still caught after the window.
+const RefreshReuseGrace = 30 * time.Second
+
 var (
 	ErrNotFound   = errors.New("account not found")
 	ErrEmailTaken = errors.New("an account with this email already exists")
@@ -139,10 +144,10 @@ func (r *postgresRepository) RotateRefreshToken(ctx context.Context, oldHash, ne
 
 	var accountID string
 	var expiresAt time.Time
-	var revokedAt sql.NullTime
+	var revokedAt, replacedAt sql.NullTime
 	err = tx.QueryRowContext(ctx,
-		"SELECT account_id, expires_at, revoked_at FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE", oldHash).
-		Scan(&accountID, &expiresAt, &revokedAt)
+		"SELECT account_id, expires_at, revoked_at, replaced_at FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE", oldHash).
+		Scan(&accountID, &expiresAt, &revokedAt, &replacedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrRefreshTokenUnknown
 	}
@@ -150,8 +155,12 @@ func (r *postgresRepository) RotateRefreshToken(ctx context.Context, oldHash, ne
 		return "", err
 	}
 
-	if revokedAt.Valid {
-		// Reuse of a rotated token: treat it as stolen and end every session.
+	// A token rotated moments ago is being used again by a parallel request
+	// from the same browser (two tabs, or a page and its prefetches racing to
+	// refresh). Within the grace window that is not theft: issue another pair.
+	inGrace := replacedAt.Valid && now.Sub(replacedAt.Time) <= RefreshReuseGrace
+	if revokedAt.Valid && !inGrace {
+		// Reuse of a rotated or signed-out token: treat it as stolen and end every session.
 		if _, err := tx.ExecContext(ctx,
 			"UPDATE refresh_tokens SET revoked_at = $2 WHERE account_id = $1 AND revoked_at IS NULL", accountID, now); err != nil {
 			return "", err
@@ -165,8 +174,11 @@ func (r *postgresRepository) RotateRefreshToken(ctx context.Context, oldHash, ne
 		return "", ErrRefreshTokenUnknown
 	}
 
-	if _, err := tx.ExecContext(ctx, "UPDATE refresh_tokens SET revoked_at = $2 WHERE token_hash = $1", oldHash, now); err != nil {
-		return "", err
+	if !inGrace {
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE refresh_tokens SET revoked_at = $2, replaced_at = $2 WHERE token_hash = $1", oldHash, now); err != nil {
+			return "", err
+		}
 	}
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO refresh_tokens(token_hash, account_id, expires_at) VALUES ($1, $2, $3)", newHash, accountID, newExpiresAt); err != nil {
