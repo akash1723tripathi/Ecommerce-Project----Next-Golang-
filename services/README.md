@@ -30,9 +30,11 @@ flowchart TD
   Gateway -->|gRPC| Account[Account Service]
   Gateway -->|gRPC| Catalog[Catalog Service]
   Gateway -->|gRPC| Order[Order Service]
+  Gateway -->|gRPC| Cart[Cart Service]
+  Cart --> RedisCart[(Redis carts)]
 
   Order -->|gRPC verify user| Account
-  Order -->|gRPC verify product| Catalog
+  Order -->|gRPC reserve / release stock| Catalog
 
   Account --> PGA[(Postgres accounts)]
   Catalog --> Redis[(Redis cache)]
@@ -65,19 +67,19 @@ flowchart TD
 
 For example, a `products` query is handled by the catalog service. A cache hit returns quickly from Redis; a cache miss reads from Postgres (full-text search via a `tsvector` column) and can then refresh the cache.
 
-### Creating an order
+### Shopping and checkout
 
-1. The client submits `createOrder` through GraphQL.
-2. The gateway calls the order service.
-3. The order service verifies the account through the account service.
-4. It verifies the requested products and prices through the catalog service.
-5. It calculates the order total and persists the order in PostgreSQL.
-6. It publishes an `order.placed` event to Kafka.
-7. An inventory consumer updates product stock.
-8. A notification consumer places an email task on RabbitMQ.
-9. The email worker sends the notification through Gmail/SMTP.
+1. The client creates a cart (`cartCreate`) and keeps its ID, e.g. in a cookie. Carts live in Redis and expire 30 days after last use.
+2. `cartAddItem` adds a size (SKU). The gateway checks the size exists and has stock, as an early, friendly check.
+3. `checkout` (signed in) sends the cart lines to the order service.
+4. The order service verifies the account, then asks the catalog to **reserve stock** for a new order ID.
+5. The catalog locks each size row (`SELECT ... FOR UPDATE`, in SKU order to avoid deadlocks), checks stock, decrements it and records the reservation with the price, all in one transaction. Either every line is reserved or none is. Reserving again with the same order ID returns the original reservation, so retries never take stock twice.
+6. The order is saved as `PENDING` with prices in cents. If saving fails, the stock is released again.
+7. The gateway deletes the cart.
 
-The order request is synchronous where the caller needs an immediate answer. Inventory and email processing are asynchronous so those side effects do not unnecessarily delay order creation.
+Orders move `PENDING -> PAID -> SHIPPED -> DELIVERED`. `PENDING` and `PAID` orders can be cancelled, which releases their stock (also idempotent). Status changes are compare-and-set on the old status, so two concurrent updates cannot both apply.
+
+Planned: publish `order.placed` to Kafka through an outbox, and send emails from a RabbitMQ worker.
 
 ## Service responsibilities
 
@@ -86,7 +88,8 @@ The order request is synchronous where the caller needs an immediate answer. Inv
 | GraphQL Gateway | Public API, validation, response composition | GraphQL over HTTP; gRPC clients internally |
 | Account Service | Account creation and account lookup | Account gRPC API; PostgreSQL accounts |
 | Catalog Service | Sneakers with sizes, stock and images; categories; full-text search and pagination | Catalog gRPC API; Redis and PostgreSQL catalog |
-| Order Service | Order creation, totals, and order history | Order gRPC API; PostgreSQL orders |
+| Order Service | Checkout, totals in cents, order history and status lifecycle | Order gRPC API; PostgreSQL orders |
+| Cart Service | Guest carts (SKU -> quantity) with expiry and limits | Cart gRPC API; Redis |
 | Inventory Consumer | React to placed orders and update stock | Kafka consumer; catalog/index update |
 | Notification Consumer | Turn order events into email tasks | Kafka consumer; RabbitMQ producer |
 | Email Worker | Deliver queued email notifications | RabbitMQ consumer; SMTP client |
@@ -98,6 +101,7 @@ The order request is synchronous where the caller needs an immediate answer. Inv
 .
 ├── account/                 # Account microservice
 ├── catalog/                 # Catalog microservice
+├── cart/                    # Cart microservice (Redis)
 ├── order/                   # Order microservice
 ├── graphql/                 # GraphQL gateway and resolvers
 │   ├── cmd/main.go          # Gateway process entry point

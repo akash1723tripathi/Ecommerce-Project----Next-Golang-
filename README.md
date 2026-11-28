@@ -44,10 +44,17 @@ The catalog is Postgres, seeded with 8 demo sneakers on first start. Each produc
 `products(filter: {category, query, ids})` does full-text search, and `product(slug:)` looks up one item.
 To reseed, remove the volume: `docker compose rm -sfv catalog_db && docker compose up -d`.
 
+Shopping: `cartCreate` → `cartAddItem(cartId, sku)` → `checkout(cartId)` (signed in). Carts live in Redis;
+checkout reserves stock in one Postgres transaction, so two shoppers can never buy the same last pair.
+Orders go `PENDING → PAID → SHIPPED → DELIVERED`, and cancelling puts the stock back.
+
+There are no migrations yet: init scripts only run on an empty database. After pulling schema
+changes, recreate the databases with `docker compose rm -sfv catalog_db order_db && docker compose up -d`.
+
 ## Roadmap
 
 1. ~~Storefront skeleton and branding (sneaker store)~~
-2. ~~Go backend moved into `services/` (history kept)~~, ~~email + password auth~~, ~~sneaker catalog on Postgres~~. Next: cart with sizes, stock, order status
+2. ~~Go backend moved into `services/` (history kept)~~, ~~email + password auth~~, ~~sneaker catalog on Postgres~~, ~~cart, stock reservations and order status~~
 3. Storefront wired to the Go GraphQL gateway
 4. Payments (Stripe test mode) with webhooks
 5. Admin panel and CMS content
