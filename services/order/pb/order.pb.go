@@ -535,11 +535,13 @@ func (x *GetOrderRequest) GetId() string {
 	return ""
 }
 
+// account_id empty = every account (the gateway allows that for admins only).
 type GetOrdersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	Skip          uint64                 `protobuf:"varint,2,opt,name=skip,proto3" json:"skip,omitempty"`
 	Take          uint64                 `protobuf:"varint,3,opt,name=take,proto3" json:"take,omitempty"`
+	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -595,9 +597,17 @@ func (x *GetOrdersRequest) GetTake() uint64 {
 	return 0
 }
 
+func (x *GetOrdersRequest) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
 type GetOrdersResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Orders        []*Order               `protobuf:"bytes,1,rep,name=orders,proto3" json:"orders,omitempty"`
+	Total         uint64                 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -639,6 +649,169 @@ func (x *GetOrdersResponse) GetOrders() []*Order {
 	return nil
 }
 
+func (x *GetOrdersResponse) GetTotal() uint64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+type GetStatsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetStatsRequest) Reset() {
+	*x = GetStatsRequest{}
+	mi := &file_order_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetStatsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetStatsRequest) ProtoMessage() {}
+
+func (x *GetStatsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetStatsRequest.ProtoReflect.Descriptor instead.
+func (*GetStatsRequest) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{8}
+}
+
+type StatusCount struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Orders        int64                  `protobuf:"varint,2,opt,name=orders,proto3" json:"orders,omitempty"`
+	TotalCents    int64                  `protobuf:"varint,3,opt,name=total_cents,json=totalCents,proto3" json:"total_cents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StatusCount) Reset() {
+	*x = StatusCount{}
+	mi := &file_order_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StatusCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StatusCount) ProtoMessage() {}
+
+func (x *StatusCount) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StatusCount.ProtoReflect.Descriptor instead.
+func (*StatusCount) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *StatusCount) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *StatusCount) GetOrders() int64 {
+	if x != nil {
+		return x.Orders
+	}
+	return 0
+}
+
+func (x *StatusCount) GetTotalCents() int64 {
+	if x != nil {
+		return x.TotalCents
+	}
+	return 0
+}
+
+type Stats struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ByStatus      []*StatusCount         `protobuf:"bytes,1,rep,name=by_status,json=byStatus,proto3" json:"by_status,omitempty"`
+	RevenueCents  int64                  `protobuf:"varint,2,opt,name=revenue_cents,json=revenueCents,proto3" json:"revenue_cents,omitempty"`
+	Currency      string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Stats) Reset() {
+	*x = Stats{}
+	mi := &file_order_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Stats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Stats) ProtoMessage() {}
+
+func (x *Stats) ProtoReflect() protoreflect.Message {
+	mi := &file_order_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Stats.ProtoReflect.Descriptor instead.
+func (*Stats) Descriptor() ([]byte, []int) {
+	return file_order_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *Stats) GetByStatus() []*StatusCount {
+	if x != nil {
+		return x.ByStatus
+	}
+	return nil
+}
+
+func (x *Stats) GetRevenueCents() int64 {
+	if x != nil {
+		return x.RevenueCents
+	}
+	return 0
+}
+
+func (x *Stats) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
 type UpdateStatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -650,7 +823,7 @@ type UpdateStatusRequest struct {
 
 func (x *UpdateStatusRequest) Reset() {
 	*x = UpdateStatusRequest{}
-	mi := &file_order_proto_msgTypes[8]
+	mi := &file_order_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -662,7 +835,7 @@ func (x *UpdateStatusRequest) String() string {
 func (*UpdateStatusRequest) ProtoMessage() {}
 
 func (x *UpdateStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_order_proto_msgTypes[8]
+	mi := &file_order_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -675,7 +848,7 @@ func (x *UpdateStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStatusRequest.ProtoReflect.Descriptor instead.
 func (*UpdateStatusRequest) Descriptor() ([]byte, []int) {
-	return file_order_proto_rawDescGZIP(), []int{8}
+	return file_order_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateStatusRequest) GetId() string {
@@ -756,24 +929,37 @@ const file_order_proto_rawDesc = "" +
 	"\x10shipping_address\x18\x04 \x01(\v2\v.pb.AddressR\x0fshippingAddress\x12'\n" +
 	"\x0fshipping_method\x18\x05 \x01(\tR\x0eshippingMethod\"!\n" +
 	"\x0fGetOrderRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"Y\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"q\n" +
 	"\x10GetOrdersRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x12\n" +
 	"\x04skip\x18\x02 \x01(\x04R\x04skip\x12\x12\n" +
-	"\x04take\x18\x03 \x01(\x04R\x04take\"6\n" +
+	"\x04take\x18\x03 \x01(\x04R\x04take\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\"L\n" +
 	"\x11GetOrdersResponse\x12!\n" +
-	"\x06orders\x18\x01 \x03(\v2\t.pb.OrderR\x06orders\"^\n" +
+	"\x06orders\x18\x01 \x03(\v2\t.pb.OrderR\x06orders\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x04R\x05total\"\x11\n" +
+	"\x0fGetStatsRequest\"^\n" +
+	"\vStatusCount\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x16\n" +
+	"\x06orders\x18\x02 \x01(\x03R\x06orders\x12\x1f\n" +
+	"\vtotal_cents\x18\x03 \x01(\x03R\n" +
+	"totalCents\"v\n" +
+	"\x05Stats\x12,\n" +
+	"\tby_status\x18\x01 \x03(\v2\x0f.pb.StatusCountR\bbyStatus\x12#\n" +
+	"\rrevenue_cents\x18\x02 \x01(\x03R\frevenueCents\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\"^\n" +
 	"\x13UpdateStatusRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1f\n" +
 	"\vby_customer\x18\x03 \x01(\bR\n" +
-	"byCustomer2\xd8\x01\n" +
+	"byCustomer2\x84\x02\n" +
 	"\fOrderService\x12.\n" +
 	"\n" +
 	"PlaceOrder\x12\x15.pb.PlaceOrderRequest\x1a\t.pb.Order\x12*\n" +
 	"\bGetOrder\x12\x13.pb.GetOrderRequest\x1a\t.pb.Order\x128\n" +
-	"\tGetOrders\x12\x14.pb.GetOrdersRequest\x1a\x15.pb.GetOrdersResponse\x122\n" +
+	"\tGetOrders\x12\x14.pb.GetOrdersRequest\x1a\x15.pb.GetOrdersResponse\x12*\n" +
+	"\bGetStats\x12\x13.pb.GetStatsRequest\x1a\t.pb.Stats\x122\n" +
 	"\fUpdateStatus\x12\x17.pb.UpdateStatusRequest\x1a\t.pb.OrderB8Z6github.com/akash1723tripathi/go-microservices/order/pbb\x06proto3"
 
 var (
@@ -788,7 +974,7 @@ func file_order_proto_rawDescGZIP() []byte {
 	return file_order_proto_rawDescData
 }
 
-var file_order_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_order_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_order_proto_goTypes = []any{
 	(*OrderLine)(nil),             // 0: pb.OrderLine
 	(*Address)(nil),               // 1: pb.Address
@@ -798,30 +984,36 @@ var file_order_proto_goTypes = []any{
 	(*GetOrderRequest)(nil),       // 5: pb.GetOrderRequest
 	(*GetOrdersRequest)(nil),      // 6: pb.GetOrdersRequest
 	(*GetOrdersResponse)(nil),     // 7: pb.GetOrdersResponse
-	(*UpdateStatusRequest)(nil),   // 8: pb.UpdateStatusRequest
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*GetStatsRequest)(nil),       // 8: pb.GetStatsRequest
+	(*StatusCount)(nil),           // 9: pb.StatusCount
+	(*Stats)(nil),                 // 10: pb.Stats
+	(*UpdateStatusRequest)(nil),   // 11: pb.UpdateStatusRequest
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 }
 var file_order_proto_depIdxs = []int32{
 	0,  // 0: pb.Order.lines:type_name -> pb.OrderLine
-	9,  // 1: pb.Order.created_at:type_name -> google.protobuf.Timestamp
-	9,  // 2: pb.Order.updated_at:type_name -> google.protobuf.Timestamp
+	12, // 1: pb.Order.created_at:type_name -> google.protobuf.Timestamp
+	12, // 2: pb.Order.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 3: pb.Order.shipping_address:type_name -> pb.Address
 	3,  // 4: pb.PlaceOrderRequest.lines:type_name -> pb.LineRequest
 	1,  // 5: pb.PlaceOrderRequest.shipping_address:type_name -> pb.Address
 	2,  // 6: pb.GetOrdersResponse.orders:type_name -> pb.Order
-	4,  // 7: pb.OrderService.PlaceOrder:input_type -> pb.PlaceOrderRequest
-	5,  // 8: pb.OrderService.GetOrder:input_type -> pb.GetOrderRequest
-	6,  // 9: pb.OrderService.GetOrders:input_type -> pb.GetOrdersRequest
-	8,  // 10: pb.OrderService.UpdateStatus:input_type -> pb.UpdateStatusRequest
-	2,  // 11: pb.OrderService.PlaceOrder:output_type -> pb.Order
-	2,  // 12: pb.OrderService.GetOrder:output_type -> pb.Order
-	7,  // 13: pb.OrderService.GetOrders:output_type -> pb.GetOrdersResponse
-	2,  // 14: pb.OrderService.UpdateStatus:output_type -> pb.Order
-	11, // [11:15] is the sub-list for method output_type
-	7,  // [7:11] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	9,  // 7: pb.Stats.by_status:type_name -> pb.StatusCount
+	4,  // 8: pb.OrderService.PlaceOrder:input_type -> pb.PlaceOrderRequest
+	5,  // 9: pb.OrderService.GetOrder:input_type -> pb.GetOrderRequest
+	6,  // 10: pb.OrderService.GetOrders:input_type -> pb.GetOrdersRequest
+	8,  // 11: pb.OrderService.GetStats:input_type -> pb.GetStatsRequest
+	11, // 12: pb.OrderService.UpdateStatus:input_type -> pb.UpdateStatusRequest
+	2,  // 13: pb.OrderService.PlaceOrder:output_type -> pb.Order
+	2,  // 14: pb.OrderService.GetOrder:output_type -> pb.Order
+	7,  // 15: pb.OrderService.GetOrders:output_type -> pb.GetOrdersResponse
+	10, // 16: pb.OrderService.GetStats:output_type -> pb.Stats
+	2,  // 17: pb.OrderService.UpdateStatus:output_type -> pb.Order
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_order_proto_init() }
@@ -835,7 +1027,7 @@ func file_order_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_order_proto_rawDesc), len(file_order_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

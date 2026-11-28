@@ -124,7 +124,9 @@ func (s *grpcServer) GetOrder(ctx context.Context, r *pb.GetOrderRequest) (*pb.O
 }
 
 func (s *grpcServer) GetOrders(ctx context.Context, r *pb.GetOrdersRequest) (*pb.GetOrdersResponse, error) {
-	orders, err := s.service.GetOrders(ctx, r.GetAccountId(), r.GetSkip(), r.GetTake())
+	orders, total, err := s.service.ListOrders(ctx, OrderFilter{
+		AccountID: r.GetAccountId(), Status: Status(r.GetStatus()), Skip: r.GetSkip(), Take: r.GetTake(),
+	})
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -132,7 +134,7 @@ func (s *grpcServer) GetOrders(ctx context.Context, r *pb.GetOrdersRequest) (*pb
 	for _, o := range orders {
 		out = append(out, toProto(o))
 	}
-	return &pb.GetOrdersResponse{Orders: out}, nil
+	return &pb.GetOrdersResponse{Orders: out, Total: uint64(total)}, nil
 }
 
 func (s *grpcServer) UpdateStatus(ctx context.Context, r *pb.UpdateStatusRequest) (*pb.Order, error) {
@@ -158,4 +160,16 @@ func addressFromProto(a *pb.Address) *Address {
 	return &Address{FirstName: a.GetFirstName(), LastName: a.GetLastName(), Company: a.GetCompany(), Street1: a.GetStreet1(),
 		Street2: a.GetStreet2(), City: a.GetCity(), PostalCode: a.GetPostalCode(), CountryArea: a.GetCountryArea(),
 		Country: a.GetCountry(), Phone: a.GetPhone()}
+}
+
+func (s *grpcServer) GetStats(ctx context.Context, _ *pb.GetStatsRequest) (*pb.Stats, error) {
+	st, err := s.service.Stats(ctx)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	out := &pb.Stats{RevenueCents: st.RevenueCents, Currency: st.Currency}
+	for _, c := range st.ByStatus {
+		out.ByStatus = append(out.ByStatus, &pb.StatusCount{Status: string(c.Status), Orders: c.Orders, TotalCents: c.TotalCents})
+	}
+	return out, nil
 }

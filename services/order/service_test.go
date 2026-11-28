@@ -89,6 +89,34 @@ func (r *memRepo) ListPendingBefore(_ context.Context, cutoff time.Time, _ int) 
 	return ids, nil
 }
 
+func (r *memRepo) ListOrders(_ context.Context, f OrderFilter) ([]Order, int64, error) {
+	var out []Order
+	for _, o := range r.orders {
+		if (f.AccountID == "" || o.AccountID == f.AccountID) && (f.Status == "" || o.Status == f.Status) {
+			out = append(out, o)
+		}
+	}
+	return out, int64(len(out)), nil
+}
+
+func (r *memRepo) CountByStatus(context.Context) ([]StatusCount, error) {
+	byStatus := map[Status]*StatusCount{}
+	for _, o := range r.orders {
+		c, ok := byStatus[o.Status]
+		if !ok {
+			c = &StatusCount{Status: o.Status}
+			byStatus[o.Status] = c
+		}
+		c.Orders++
+		c.TotalCents += o.TotalCents
+	}
+	var out []StatusCount
+	for _, c := range byStatus {
+		out = append(out, *c)
+	}
+	return out, nil
+}
+
 func TestPlaceOrderTotalsInCents(t *testing.T) {
 	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 13999, "B-8.5": 11900}}
 	s := NewService(repo, accountVerifier{}, stock)
@@ -284,5 +312,31 @@ func TestDeliveryValidation(t *testing.T) {
 		if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A", Quantity: 1}}, d); !errors.Is(err, ErrInvalidParameter) {
 			t.Errorf("%s: want ErrInvalidParameter, got %v", name, err)
 		}
+	}
+}
+
+func TestStatsCountsRevenueFromPaidOrders(t *testing.T) {
+	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 10000}}
+	s := NewService(repo, accountVerifier{}, stock)
+	ctx := context.Background()
+	paid, _ := s.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}, testDelivery)
+	s.UpdateStatus(ctx, paid.ID, StatusPaid, false)
+	s.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}, testDelivery) // pending
+	st, err := s.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.ByStatus) != 5 || st.ByStatus[0].Status != StatusPending || st.ByStatus[0].Orders != 1 {
+		t.Fatalf("every status must be listed in lifecycle order: %+v", st.ByStatus)
+	}
+	if st.RevenueCents != 10000 {
+		t.Fatalf("revenue counts paid orders only (free shipping over $75), got %d", st.RevenueCents)
+	}
+	orders, total, err := s.ListOrders(ctx, OrderFilter{Status: "PAID"})
+	if err != nil || total != 1 || orders[0].ID != paid.ID {
+		t.Fatalf("status filter (case-insensitive): %v %d %v", orders, total, err)
+	}
+	if _, _, err := s.ListOrders(ctx, OrderFilter{Status: "lost"}); !errors.Is(err, ErrInvalidParameter) {
+		t.Fatalf("unknown status: %v", err)
 	}
 }

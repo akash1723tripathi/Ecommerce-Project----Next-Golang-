@@ -58,8 +58,13 @@ message PlaceOrderRequest {
 }
 
 message GetOrderRequest { string id = 1; }
-message GetOrdersRequest { string account_id = 1; uint64 skip = 2; uint64 take = 3; }
-message GetOrdersResponse { repeated Order orders = 1; }
+// account_id empty = every account (the gateway allows that for admins only).
+message GetOrdersRequest { string account_id = 1; uint64 skip = 2; uint64 take = 3; string status = 4; }
+message GetOrdersResponse { repeated Order orders = 1; uint64 total = 2; }
+
+message GetStatsRequest {}
+message StatusCount { string status = 1; int64 orders = 2; int64 total_cents = 3; }
+message Stats { repeated StatusCount by_status = 1; int64 revenue_cents = 2; string currency = 3; }
 
 message UpdateStatusRequest {
   string id = 1;
@@ -71,5 +76,6 @@ service OrderService {
   rpc PlaceOrder(PlaceOrderRequest) returns (Order);
   rpc GetOrder(GetOrderRequest) returns (Order);
   rpc GetOrders(GetOrdersRequest) returns (GetOrdersResponse);
+  rpc GetStats(GetStatsRequest) returns (Stats);
   rpc UpdateStatus(UpdateStatusRequest) returns (Order);
 }

@@ -63,3 +63,28 @@ func (c *Client) UpdateStatus(ctx context.Context, id string, to Status, byCusto
 	}
 	return fromProto(r), nil
 }
+
+// ListOrders pages through orders; an empty AccountID means every account.
+func (c *Client) ListOrders(ctx context.Context, f OrderFilter) ([]Order, int64, error) {
+	r, err := c.service.GetOrders(ctx, &pb.GetOrdersRequest{AccountId: f.AccountID, Status: string(f.Status), Skip: f.Skip, Take: f.Take})
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]Order, 0, len(r.GetOrders()))
+	for _, o := range r.GetOrders() {
+		out = append(out, *fromProto(o))
+	}
+	return out, int64(r.GetTotal()), nil
+}
+
+func (c *Client) Stats(ctx context.Context) (*Stats, error) {
+	r, err := c.service.GetStats(ctx, &pb.GetStatsRequest{})
+	if err != nil {
+		return nil, err
+	}
+	st := &Stats{RevenueCents: r.GetRevenueCents(), Currency: r.GetCurrency()}
+	for _, c := range r.GetByStatus() {
+		st.ByStatus = append(st.ByStatus, StatusCount{Status: Status(c.GetStatus()), Orders: c.GetOrders(), TotalCents: c.GetTotalCents()})
+	}
+	return st, nil
+}

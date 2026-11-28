@@ -115,6 +115,9 @@ type Service interface {
 	// ExpireUnpaid cancels orders still pending after the payment window,
 	// which puts their stock back. It returns how many were cancelled.
 	ExpireUnpaid(ctx context.Context, window time.Duration) (int, error)
+	// ListOrders pages through orders, newest first, and returns the total.
+	ListOrders(ctx context.Context, f OrderFilter) ([]Order, int64, error)
+	Stats(ctx context.Context) (*Stats, error)
 }
 
 type orderService struct {

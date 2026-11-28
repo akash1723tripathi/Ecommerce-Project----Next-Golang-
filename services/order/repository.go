@@ -22,6 +22,8 @@ type Repository interface {
 	UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time) (bool, error)
 	// ListPendingBefore returns IDs of pending orders created before cutoff.
 	ListPendingBefore(ctx context.Context, cutoff time.Time, limit int) ([]string, error)
+	ListOrders(ctx context.Context, f OrderFilter) ([]Order, int64, error)
+	CountByStatus(ctx context.Context) ([]StatusCount, error)
 }
 
 type postgresRepository struct{ db *sql.DB }
@@ -160,4 +162,38 @@ func (r *postgresRepository) ListPendingBefore(ctx context.Context, cutoff time.
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func (r *postgresRepository) ListOrders(ctx context.Context, f OrderFilter) ([]Order, int64, error) {
+	const where = `($1 = '' OR account_id = $1) AND ($2 = '' OR status = $2)`
+	var total int64
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM orders WHERE `+where, f.AccountID, string(f.Status)).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.db.QueryContext(ctx, orderSelect+`
+		WHERE o.id IN (SELECT id FROM orders WHERE `+where+` ORDER BY created_at DESC, id OFFSET $3 LIMIT $4)
+		ORDER BY o.created_at DESC, o.id, l.sku`, f.AccountID, string(f.Status), f.Skip, f.Take)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	orders, err := scanOrders(rows)
+	return orders, total, err
+}
+
+func (r *postgresRepository) CountByStatus(ctx context.Context) ([]StatusCount, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT status, count(*), COALESCE(sum(total_cents), 0) FROM orders GROUP BY status`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []StatusCount
+	for rows.Next() {
+		var c StatusCount
+		if err := rows.Scan(&c.Status, &c.Orders, &c.TotalCents); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
