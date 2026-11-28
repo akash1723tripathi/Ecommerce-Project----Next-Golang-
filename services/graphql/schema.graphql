@@ -68,6 +68,7 @@ enum OrderStatus {
 
 type Order {
       id: String!
+      accountId: String!
       status: OrderStatus!
       email: String!
       shippingAddress: Address
@@ -158,6 +159,37 @@ type ShippingMethod {
       priceCents: Int!
       minDays: Int!
       maxDays: Int!
+}
+
+type OrderPage {
+      items: [Order!]!
+      "Orders matching the filter, across all pages."
+      total: Int!
+}
+
+type OrderStatusCount {
+      status: OrderStatus!
+      orders: Int!
+      totalCents: Int!
+}
+
+type OrderStats {
+      "Every status, in lifecycle order."
+      byStatus: [OrderStatusCount!]!
+      "Paid, shipped and delivered orders."
+      revenueCents: Int!
+      revenue: Float!
+      currency: String!
+}
+
+"Only the fields you pass change. images, when passed, replace the list."
+input ProductUpdateInput {
+      name: String
+      description: String
+      color: String
+      category: String
+      priceCents: Int
+      images: [ProductImageInput!]
 }
 
 "Public payment settings, e.g. the Stripe publishable key for Stripe.js."
@@ -292,6 +324,12 @@ type Mutation {
       cancelOrder(id: String!): Order!
       "Admin only."
       updateOrderStatus(id: String!, status: OrderStatus!): Order!
+      "Admin only. The slug and SKUs never change."
+      updateProduct(id: String!, input: ProductUpdateInput!): Product!
+      "Admin only. Sets the stock of one size."
+      setStock(sku: String!, stock: Int!): Product!
+      "Admin only."
+      addProductSize(productId: String!, size: Float!, stock: Int!): Product!
 }
 
 type Query {
@@ -308,4 +346,8 @@ type Query {
       "The owner and admins can see an order; null otherwise."
       order(id: String!): Order
       paymentConfig: PaymentConfig!
+      "Admin only. Newest first."
+      adminOrders(status: OrderStatus, pagination: PaginationInput): OrderPage!
+      "Admin only."
+      orderStats: OrderStats!
 }

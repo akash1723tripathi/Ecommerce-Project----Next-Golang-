@@ -104,6 +104,7 @@ type Mutation struct {
 
 type Order struct {
 	ID              string          `json:"id"`
+	AccountID       string          `json:"accountId"`
 	Status          OrderStatus     `json:"status"`
 	Email           string          `json:"email"`
 	ShippingAddress *Address        `json:"shippingAddress,omitempty"`
@@ -129,6 +130,27 @@ type OrderLine struct {
 	UnitPriceCents int     `json:"unitPriceCents"`
 	Quantity       int     `json:"quantity"`
 	TotalCents     int     `json:"totalCents"`
+}
+
+type OrderPage struct {
+	Items []*Order `json:"items"`
+	// Orders matching the filter, across all pages.
+	Total int `json:"total"`
+}
+
+type OrderStats struct {
+	// Every status, in lifecycle order.
+	ByStatus []*OrderStatusCount `json:"byStatus"`
+	// Paid, shipped and delivered orders.
+	RevenueCents int     `json:"revenueCents"`
+	Revenue      float64 `json:"revenue"`
+	Currency     string  `json:"currency"`
+}
+
+type OrderStatusCount struct {
+	Status     OrderStatus `json:"status"`
+	Orders     int         `json:"orders"`
+	TotalCents int         `json:"totalCents"`
 }
 
 type PaginationInput struct {
@@ -205,6 +227,16 @@ type ProductInput struct {
 	PriceCents  int                    `json:"priceCents"`
 	Variants    []*ProductVariantInput `json:"variants"`
 	Images      []*ProductImageInput   `json:"images,omitempty"`
+}
+
+// Only the fields you pass change. images, when passed, replace the list.
+type ProductUpdateInput struct {
+	Name        *string              `json:"name,omitempty"`
+	Description *string              `json:"description,omitempty"`
+	Color       *string              `json:"color,omitempty"`
+	Category    *string              `json:"category,omitempty"`
+	PriceCents  *int                 `json:"priceCents,omitempty"`
+	Images      []*ProductImageInput `json:"images,omitempty"`
 }
 
 // One size of a sneaker. Each size has its own stock.

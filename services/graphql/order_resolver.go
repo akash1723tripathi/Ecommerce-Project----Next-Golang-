@@ -86,6 +86,7 @@ func orderModel(o order.Order) *Order {
 		}
 	}
 	return &Order{
+		AccountID:       o.AccountID,
 		Email:           o.Email,
 		ShippingAddress: addressModel(o.Address),
 		ShippingMethod:  method,
