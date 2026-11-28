@@ -2,7 +2,6 @@ package graphql
 
 import (
 	"context"
-	"log"
 	"strings"
 
 	"github.com/akash1723tripathi/go-microservices/auth"
@@ -10,37 +9,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
-
-// Checkout places an order from the cart. The account comes from the verified
-// token, never from client input. Stock is reserved by the order service.
-func (r *mutationResolver) Checkout(ctx context.Context, cartID string) (*Order, error) {
-	claims, err := requireUser(ctx)
-	if err != nil {
-		return nil, err
-	}
-	c, err := r.server.cartClient.GetCart(ctx, cartID)
-	if err != nil {
-		return nil, fromGRPC(err)
-	}
-	if len(c.Lines) == 0 {
-		return nil, errBadInput("the cart is empty")
-	}
-	lines := make([]order.LineRequest, 0, len(c.Lines))
-	for _, l := range c.Lines {
-		lines = append(lines, order.LineRequest{SKU: l.SKU, Quantity: l.Quantity})
-	}
-	ctx, cancel := context.WithTimeout(ctx, mutationTimeout)
-	defer cancel()
-	o, err := r.server.orderClient.PlaceOrder(ctx, claims.AccountID, lines)
-	if err != nil {
-		return nil, fromGRPC(err)
-	}
-	// The order exists now; failing to clear the cart must not fail checkout.
-	if err := r.server.cartClient.DeleteCart(ctx, cartID); err != nil {
-		log.Printf("gateway: clearing cart after order %s: %v", o.ID, err)
-	}
-	return orderModel(*o), nil
-}
 
 func (r *mutationResolver) CancelOrder(ctx context.Context, id string) (*Order, error) {
 	claims, err := requireUser(ctx)
@@ -110,14 +78,26 @@ func orderModel(o order.Order) *Order {
 			TotalCents:     int(l.TotalCents()),
 		})
 	}
+	var method *ShippingMethod
+	for _, m := range order.ShippingMethods() {
+		if m.ID == o.ShippingID {
+			method = shippingModel(m, o.SubtotalCents)
+			method.PriceCents, method.Price = int(o.ShippingCents), float64(o.ShippingCents)/100
+		}
+	}
 	return &Order{
-		ID:         o.ID,
-		Status:     OrderStatus(strings.ToUpper(string(o.Status))),
-		Total:      float64(o.TotalCents) / 100,
-		TotalCents: int(o.TotalCents),
-		Currency:   o.Currency,
-		Lines:      lines,
-		CreatedAt:  o.CreatedAt,
-		UpdatedAt:  o.UpdatedAt,
+		Email:           o.Email,
+		ShippingAddress: addressModel(o.Address),
+		ShippingMethod:  method,
+		SubtotalCents:   int(o.SubtotalCents),
+		ShippingCents:   int(o.ShippingCents),
+		ID:              o.ID,
+		Status:          OrderStatus(strings.ToUpper(string(o.Status))),
+		Total:           float64(o.TotalCents) / 100,
+		TotalCents:      int(o.TotalCents),
+		Currency:        o.Currency,
+		Lines:           lines,
+		CreatedAt:       o.CreatedAt,
+		UpdatedAt:       o.UpdatedAt,
 	}
 }

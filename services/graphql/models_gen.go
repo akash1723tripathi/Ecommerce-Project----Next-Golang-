@@ -10,6 +10,34 @@ import (
 	"time"
 )
 
+type Address struct {
+	FirstName  string `json:"firstName"`
+	LastName   string `json:"lastName"`
+	Company    string `json:"company"`
+	Street1    string `json:"street1"`
+	Street2    string `json:"street2"`
+	City       string `json:"city"`
+	PostalCode string `json:"postalCode"`
+	// State or province.
+	CountryArea string `json:"countryArea"`
+	// ISO 3166-1 alpha-2, e.g. US.
+	Country string `json:"country"`
+	Phone   string `json:"phone"`
+}
+
+type AddressInput struct {
+	FirstName   string  `json:"firstName"`
+	LastName    string  `json:"lastName"`
+	Company     *string `json:"company,omitempty"`
+	Street1     string  `json:"street1"`
+	Street2     *string `json:"street2,omitempty"`
+	City        string  `json:"city"`
+	PostalCode  string  `json:"postalCode"`
+	CountryArea *string `json:"countryArea,omitempty"`
+	Country     string  `json:"country"`
+	Phone       *string `json:"phone,omitempty"`
+}
+
 // Returned by register, login and refreshToken. Send accessToken as
 // `Authorization: Bearer <accessToken>`; use refreshToken to get a new pair
 // before accessTokenExpiresAt.
@@ -31,7 +59,20 @@ type Cart struct {
 	SubtotalCents int         `json:"subtotalCents"`
 	Currency      string      `json:"currency"`
 	// True when the cart has lines and every line is in stock.
-	CheckoutReady bool `json:"checkoutReady"`
+	CheckoutReady   bool     `json:"checkoutReady"`
+	Email           *string  `json:"email,omitempty"`
+	ShippingAddress *Address `json:"shippingAddress,omitempty"`
+	BillingAddress  *Address `json:"billingAddress,omitempty"`
+	// The chosen delivery method, priced for this cart.
+	DeliveryMethod *ShippingMethod `json:"deliveryMethod,omitempty"`
+	// Every delivery method, priced for this cart.
+	ShippingOptions []*ShippingMethod `json:"shippingOptions"`
+	ShippingCents   int               `json:"shippingCents"`
+	// Subtotal plus the chosen delivery method.
+	TotalCents int     `json:"totalCents"`
+	Total      float64 `json:"total"`
+	// The pending order placed from this cart, if any.
+	OrderID *string `json:"orderId,omitempty"`
 }
 
 // One size of a product in the cart, at today's price.
@@ -62,8 +103,13 @@ type Mutation struct {
 }
 
 type Order struct {
-	ID     string      `json:"id"`
-	Status OrderStatus `json:"status"`
+	ID              string          `json:"id"`
+	Status          OrderStatus     `json:"status"`
+	Email           string          `json:"email"`
+	ShippingAddress *Address        `json:"shippingAddress,omitempty"`
+	ShippingMethod  *ShippingMethod `json:"shippingMethod,omitempty"`
+	SubtotalCents   int             `json:"subtotalCents"`
+	ShippingCents   int             `json:"shippingCents"`
 	// Total in major units (dollars), for display.
 	Total      float64      `json:"total"`
 	TotalCents int          `json:"totalCents"`
@@ -88,6 +134,11 @@ type OrderLine struct {
 type PaginationInput struct {
 	Skip *int `json:"skip,omitempty"`
 	Take *int `json:"take,omitempty"`
+}
+
+// Public payment settings, e.g. the Stripe publishable key for Stripe.js.
+type PaymentConfig struct {
+	PublishableKey string `json:"publishableKey"`
 }
 
 // What the browser needs to show Stripe's payment form (Stripe.js Payment
@@ -177,6 +228,15 @@ type RegisterInput struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+type ShippingMethod struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Price      float64 `json:"price"`
+	PriceCents int     `json:"priceCents"`
+	MinDays    int     `json:"minDays"`
+	MaxDays    int     `json:"maxDays"`
 }
 
 // PENDING -> PAID -> SHIPPED -> DELIVERED. PENDING and PAID orders can be

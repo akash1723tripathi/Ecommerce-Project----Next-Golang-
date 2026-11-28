@@ -77,6 +77,11 @@ func (r *mutationResolver) setQuantity(ctx context.Context, cartID, sku string, 
 			return nil, errOutOfStock(sku, v.Stock)
 		}
 	}
+	// Changing the lines unlinks the cart's pending order (the cart service
+	// does that); cancel the order too so its stock is free right away.
+	if current, err := r.server.cartClient.GetCart(ctx, cartID); err == nil && current.OrderID != "" {
+		r.server.releasePendingOrder(ctx, current.OrderID)
+	}
 	c, err := r.server.cartClient.SetQuantity(ctx, cartID, sku, int32(quantity))
 	if err != nil {
 		return nil, fromGRPC(err)
@@ -104,6 +109,7 @@ func (s *Server) findVariant(ctx context.Context, sku string) (*catalog.Product,
 func (s *Server) cartModel(ctx context.Context, c *cart.Cart) (*Cart, error) {
 	out := &Cart{ID: c.ID, Lines: []*CartLine{}, Currency: catalog.DefaultCurrency}
 	if len(c.Lines) == 0 {
+		fillCheckout(out, c)
 		return out, nil
 	}
 	skus := make([]string, len(c.Lines))
@@ -148,5 +154,6 @@ func (s *Server) cartModel(ctx context.Context, c *cart.Cart) (*Cart, error) {
 	}
 	out.CheckoutReady = out.CheckoutReady && len(out.Lines) > 0
 	out.Subtotal = float64(out.SubtotalCents) / 100
+	fillCheckout(out, c)
 	return out, nil
 }

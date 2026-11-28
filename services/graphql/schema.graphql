@@ -69,6 +69,11 @@ enum OrderStatus {
 type Order {
       id: String!
       status: OrderStatus!
+      email: String!
+      shippingAddress: Address
+      shippingMethod: ShippingMethod
+      subtotalCents: Int!
+      shippingCents: Int!
       "Total in major units (dollars), for display."
       total: Float!
       totalCents: Int!
@@ -103,6 +108,61 @@ type Cart {
       currency: String!
       "True when the cart has lines and every line is in stock."
       checkoutReady: Boolean!
+      email: String
+      shippingAddress: Address
+      billingAddress: Address
+      "The chosen delivery method, priced for this cart."
+      deliveryMethod: ShippingMethod
+      "Every delivery method, priced for this cart."
+      shippingOptions: [ShippingMethod!]!
+      shippingCents: Int!
+      "Subtotal plus the chosen delivery method."
+      totalCents: Int!
+      total: Float!
+      "The pending order placed from this cart, if any."
+      orderId: String
+}
+
+type Address {
+      firstName: String!
+      lastName: String!
+      company: String!
+      street1: String!
+      street2: String!
+      city: String!
+      postalCode: String!
+      "State or province."
+      countryArea: String!
+      "ISO 3166-1 alpha-2, e.g. US."
+      country: String!
+      phone: String!
+}
+
+input AddressInput {
+      firstName: String!
+      lastName: String!
+      company: String
+      street1: String!
+      street2: String
+      city: String!
+      postalCode: String!
+      countryArea: String
+      country: String!
+      phone: String
+}
+
+type ShippingMethod {
+      id: String!
+      name: String!
+      price: Float!
+      priceCents: Int!
+      minDays: Int!
+      maxDays: Int!
+}
+
+"Public payment settings, e.g. the Stripe publishable key for Stripe.js."
+type PaymentConfig {
+      publishableKey: String!
 }
 
 """
@@ -209,9 +269,18 @@ type Mutation {
       "Sets the quantity of a size; 0 removes it."
       cartUpdateItem(cartId: String!, sku: String!, quantity: Int!): Cart!
       cartRemoveItem(cartId: String!, sku: String!): Cart!
+      cartSetEmail(cartId: String!, email: String!): Cart!
+      cartSetShippingAddress(cartId: String!, address: AddressInput!): Cart!
+      cartSetBillingAddress(cartId: String!, address: AddressInput!): Cart!
+      "Pick a delivery method by id (see Cart.shippingOptions)."
+      cartSetDeliveryMethod(cartId: String!, methodId: String!): Cart!
+      "Deletes a cart, e.g. after its order is paid."
+      cartDelete(cartId: String!): Boolean!
       """
-      Places an order from the cart for the signed-in account. Stock is held
-      for the order and the cart is emptied.
+      Places an order from the cart for the signed-in account: holds the stock
+      and records email, shipping address and delivery method. Calling it again
+      for the same cart returns the same pending order (no second order), until
+      the cart changes. The cart is kept until it is deleted after payment.
       """
       checkout(cartId: String!): Order!
       """
@@ -238,4 +307,5 @@ type Query {
       cart(id: String!): Cart
       "The owner and admins can see an order; null otherwise."
       order(id: String!): Order
+      paymentConfig: PaymentConfig!
 }
