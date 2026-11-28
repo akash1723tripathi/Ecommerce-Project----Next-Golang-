@@ -31,8 +31,13 @@ pnpm dev            # http://localhost:3000/en/default
 
 ```bash
 cd services
+cp .env.example .env        # then set JWT_SECRET (openssl rand -hex 32)
 docker compose up --build   # GraphQL gateway on http://localhost:8080/playground
 ```
+
+Auth is email + password, built in Go: `register` / `login` return a 15-minute access token
+(send it as `Authorization: Bearer <token>`) and a rotating 30-day refresh token.
+Emails listed in `ADMIN_EMAILS` become admins when they register.
 
 ## Roadmap
 

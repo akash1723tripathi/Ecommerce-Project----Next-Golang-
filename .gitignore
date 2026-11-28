@@ -24,3 +24,6 @@ services/**/bin/
 Thumbs.db
 .idea/
 *.log
+
+# This repo uses pnpm; ignore lockfiles from accidental npm installs
+package-lock.json
