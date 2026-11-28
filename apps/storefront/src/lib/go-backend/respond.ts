@@ -1,6 +1,7 @@
 import "server-only";
 
 import { GoGatewayError } from "./gateway";
+import { cartOperations } from "./operations/cart";
 import { catalogOperations } from "./operations/catalog";
 
 /**
@@ -18,6 +19,7 @@ type Handler = (variables: never) => Promise<unknown>;
 
 const operations: Record<string, Handler> = {
 	...catalogOperations,
+	...cartOperations,
 };
 
 const warned = new Set<string>();
