@@ -39,10 +39,15 @@ Auth is email + password, built in Go: `register` / `login` return a 15-minute a
 (send it as `Authorization: Bearer <token>`) and a rotating 30-day refresh token.
 Emails listed in `ADMIN_EMAILS` become admins when they register.
 
+The catalog is Postgres, seeded with 8 demo sneakers on first start. Each product has sizes
+(variants with their own stock), images and a category; prices are stored in integer cents.
+`products(filter: {category, query, ids})` does full-text search, and `product(slug:)` looks up one item.
+To reseed, remove the volume: `docker compose rm -sfv catalog_db && docker compose up -d`.
+
 ## Roadmap
 
 1. ~~Storefront skeleton and branding (sneaker store)~~
-2. ~~Go backend moved into `services/` (history kept)~~. Next: auth, catalog on Postgres, cart, order status
+2. ~~Go backend moved into `services/` (history kept)~~, ~~email + password auth~~, ~~sneaker catalog on Postgres~~. Next: cart with sizes, stock, order status
 3. Storefront wired to the Go GraphQL gateway
 4. Payments (Stripe test mode) with webhooks
 5. Admin panel and CMS content

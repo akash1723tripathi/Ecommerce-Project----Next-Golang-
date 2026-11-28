@@ -36,13 +36,13 @@ flowchart TD
 
   Account --> PGA[(Postgres accounts)]
   Catalog --> Redis[(Redis cache)]
-  Redis -.->|on cache miss| ES[(Elasticsearch)]
+  Redis -.->|on cache miss| PGC[(Postgres catalog)]
   Order --> PGO[(Postgres orders)]
 
   Order -->|publish event| KafkaTopic{{Kafka topic order.placed}}
   KafkaTopic --> InvConsumer[Inventory Consumer]
   KafkaTopic --> NotifConsumer[Notification Consumer]
-  InvConsumer -->|update stock| ES
+  InvConsumer -->|update stock| PGC
 
   NotifConsumer -->|enqueue task| RMQ{{RabbitMQ send-email queue}}
   RMQ --> EmailWorker[Email Worker]
@@ -63,7 +63,7 @@ flowchart TD
 3. The service reads from its own datastore, using Redis to accelerate catalog reads.
 4. The gateway maps the gRPC response into the GraphQL response shape.
 
-For example, a `products` query is handled by the catalog service. A cache hit returns quickly from Redis; a cache miss reads from Elasticsearch and can then refresh the cache.
+For example, a `products` query is handled by the catalog service. A cache hit returns quickly from Redis; a cache miss reads from Postgres (full-text search via a `tsvector` column) and can then refresh the cache.
 
 ### Creating an order
 
@@ -85,7 +85,7 @@ The order request is synchronous where the caller needs an immediate answer. Inv
 | --- | --- | --- |
 | GraphQL Gateway | Public API, validation, response composition | GraphQL over HTTP; gRPC clients internally |
 | Account Service | Account creation and account lookup | Account gRPC API; PostgreSQL accounts |
-| Catalog Service | Product CRUD, search, pagination, and stock data | Catalog gRPC API; Redis and Elasticsearch |
+| Catalog Service | Sneakers with sizes, stock and images; categories; full-text search and pagination | Catalog gRPC API; Redis and PostgreSQL catalog |
 | Order Service | Order creation, totals, and order history | Order gRPC API; PostgreSQL orders |
 | Inventory Consumer | React to placed orders and update stock | Kafka consumer; catalog/index update |
 | Notification Consumer | Turn order events into email tasks | Kafka consumer; RabbitMQ producer |
