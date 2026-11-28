@@ -30,3 +30,16 @@ CREATE TABLE IF NOT EXISTS order_lines (
 
 -- Finds unpaid orders to expire.
 CREATE INDEX IF NOT EXISTS orders_pending_created_idx ON orders (created_at) WHERE status = 'pending';
+
+-- Transactional outbox: events written with the order change, published to
+-- Kafka by the relay. published_at stays NULL until Kafka acknowledged it.
+CREATE TABLE IF NOT EXISTS outbox (
+  id BIGSERIAL PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE,
+  topic TEXT NOT NULL,
+  key TEXT NOT NULL,
+  payload JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  published_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS outbox_unpublished_idx ON outbox (id) WHERE published_at IS NULL;

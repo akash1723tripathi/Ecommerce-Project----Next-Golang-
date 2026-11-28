@@ -2,12 +2,14 @@ package order
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/akash1723tripathi/go-microservices/account"
 	"github.com/akash1723tripathi/go-microservices/catalog"
+	"github.com/akash1723tripathi/go-microservices/events"
 )
 
 type accountVerifier struct{ err error }
@@ -47,16 +49,18 @@ type memRepo struct {
 	orders  map[string]Order
 	putErr  error
 	lostCAS bool // simulate another writer winning the status update
+	outbox  []OutboxEvent
 }
 
 func newMemRepo() *memRepo { return &memRepo{orders: map[string]Order{}} }
 
 func (r *memRepo) Close() {}
-func (r *memRepo) PutOrder(_ context.Context, o Order) error {
+func (r *memRepo) PutOrder(_ context.Context, o Order, events ...OutboxEvent) error {
 	if r.putErr != nil {
 		return r.putErr
 	}
 	r.orders[o.ID] = o
+	r.outbox = append(r.outbox, events...)
 	return nil
 }
 func (r *memRepo) GetOrderByID(_ context.Context, id string) (*Order, error) {
@@ -69,13 +73,14 @@ func (r *memRepo) GetOrderByID(_ context.Context, id string) (*Order, error) {
 func (r *memRepo) ListOrdersByAccountID(context.Context, string, uint64, uint64) ([]Order, error) {
 	return nil, nil
 }
-func (r *memRepo) UpdateStatus(_ context.Context, id string, from, to Status, at time.Time) (bool, error) {
+func (r *memRepo) UpdateStatus(_ context.Context, id string, from, to Status, at time.Time, events ...OutboxEvent) (bool, error) {
 	o := r.orders[id]
 	if r.lostCAS || o.Status != from {
 		return false, nil
 	}
 	o.Status, o.UpdatedAt = to, at
 	r.orders[id] = o
+	r.outbox = append(r.outbox, events...)
 	return true, nil
 }
 
@@ -338,5 +343,34 @@ func TestStatsCountsRevenueFromPaidOrders(t *testing.T) {
 	}
 	if _, _, err := s.ListOrders(ctx, OrderFilter{Status: "lost"}); !errors.Is(err, ErrInvalidParameter) {
 		t.Fatalf("unknown status: %v", err)
+	}
+}
+
+func TestOrderChangesWriteOutboxEvents(t *testing.T) {
+	s, repo, _, o := placed(t)
+	ctx := context.Background()
+	if _, err := s.UpdateStatus(ctx, o.ID, StatusPaid, false); err != nil {
+		t.Fatal(err)
+	}
+	// A repeated (no-op) change and a rejected change write nothing.
+	s.UpdateStatus(ctx, o.ID, StatusPaid, false)
+	s.UpdateStatus(ctx, o.ID, StatusDelivered, false)
+	if len(repo.outbox) != 2 {
+		t.Fatalf("want placed + paid events, got %d", len(repo.outbox))
+	}
+	var placedEvt, paidEvt events.OrderEvent
+	json.Unmarshal(repo.outbox[0].Payload, &placedEvt)
+	json.Unmarshal(repo.outbox[1].Payload, &paidEvt)
+	if placedEvt.Type != events.OrderPlaced || placedEvt.To != "pending" || placedEvt.Order.Email != "shopper@example.com" {
+		t.Fatalf("placed event: %+v", placedEvt)
+	}
+	if paidEvt.Type != events.OrderStatusChanged || paidEvt.From != "pending" || paidEvt.To != "paid" || paidEvt.Order.Status != "paid" {
+		t.Fatalf("paid event: %+v", paidEvt)
+	}
+	if repo.outbox[1].Key != o.ID || repo.outbox[1].Topic != events.OrdersTopic || paidEvt.ID == placedEvt.ID {
+		t.Fatal("events are keyed by order, on the orders topic, with unique IDs")
+	}
+	if paidEvt.Order.Address == nil || len(paidEvt.Order.Lines) != 1 {
+		t.Fatal("the event carries a full order snapshot")
 	}
 }

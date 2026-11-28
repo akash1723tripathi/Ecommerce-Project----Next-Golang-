@@ -10,6 +10,7 @@ import (
 
 	"github.com/akash1723tripathi/go-microservices/account"
 	"github.com/akash1723tripathi/go-microservices/catalog"
+	"github.com/akash1723tripathi/go-microservices/events"
 	"github.com/segmentio/ksuid"
 )
 
@@ -181,7 +182,7 @@ func (s *orderService) PlaceOrder(ctx context.Context, accountID string, request
 	// Shipping is priced on the subtotal the stock was reserved at.
 	o.ShippingCents, _ = ShippingCents(o.ShippingID, o.SubtotalCents)
 	o.TotalCents = o.SubtotalCents + o.ShippingCents
-	if err := s.repository.PutOrder(ctx, *o); err != nil {
+	if err := s.repository.PutOrder(ctx, *o, newOrderEvent(events.OrderPlaced, "", StatusPending, *o, now)); err != nil {
 		s.release(ctx, o.ID)
 		return nil, err
 	}
@@ -246,7 +247,10 @@ func (s *orderService) UpdateStatus(ctx context.Context, id string, to Status, b
 	now := s.now().UTC().Truncate(time.Microsecond)
 	// Compare-and-set on the old status, so two admins cannot both apply a
 	// change based on the same starting state.
-	ok, err := s.repository.UpdateStatus(ctx, o.ID, o.Status, to, now)
+	next := *o
+	next.Status, next.UpdatedAt = to, now
+	ok, err := s.repository.UpdateStatus(ctx, o.ID, o.Status, to, now,
+		newOrderEvent(events.OrderStatusChanged, o.Status, to, next, now))
 	if err != nil {
 		return nil, err
 	}

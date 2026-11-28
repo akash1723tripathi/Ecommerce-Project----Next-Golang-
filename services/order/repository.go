@@ -14,12 +14,13 @@ var ErrNotFound = errors.New("order not found")
 
 type Repository interface {
 	Close()
-	PutOrder(ctx context.Context, o Order) error
+	// PutOrder saves the order and its outbox events in one transaction.
+	PutOrder(ctx context.Context, o Order, events ...OutboxEvent) error
 	GetOrderByID(ctx context.Context, id string) (*Order, error)
 	ListOrdersByAccountID(ctx context.Context, accountID string, skip, take uint64) ([]Order, error)
 	// UpdateStatus changes the status only if it is still `from`; it reports
 	// whether a row was updated.
-	UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time) (bool, error)
+	UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time, events ...OutboxEvent) (bool, error)
 	// ListPendingBefore returns IDs of pending orders created before cutoff.
 	ListPendingBefore(ctx context.Context, cutoff time.Time, limit int) ([]string, error)
 	ListOrders(ctx context.Context, f OrderFilter) ([]Order, int64, error)
@@ -42,7 +43,7 @@ func NewPostgresRepository(url string) (Repository, error) {
 
 func (r *postgresRepository) Close() { _ = r.db.Close() }
 
-func (r *postgresRepository) PutOrder(ctx context.Context, o Order) error {
+func (r *postgresRepository) PutOrder(ctx context.Context, o Order, events ...OutboxEvent) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -71,6 +72,9 @@ func (r *postgresRepository) PutOrder(ctx context.Context, o Order) error {
 		if err != nil {
 			return err
 		}
+	}
+	if err := insertOutbox(ctx, tx, events); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -136,14 +140,35 @@ func (r *postgresRepository) ListOrdersByAccountID(ctx context.Context, accountI
 	return scanOrders(rows)
 }
 
-func (r *postgresRepository) UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time) (bool, error) {
-	res, err := r.db.ExecContext(ctx,
+func (r *postgresRepository) UpdateStatus(ctx context.Context, id string, from, to Status, at time.Time, events ...OutboxEvent) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx,
 		`UPDATE orders SET status = $3, updated_at = $4 WHERE id = $1 AND status = $2`, id, from, to, at)
 	if err != nil {
 		return false, err
 	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return false, err
+	}
+	if err := insertOutbox(ctx, tx, events); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+func insertOutbox(ctx context.Context, tx *sql.Tx, events []OutboxEvent) error {
+	for _, e := range events {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO outbox (event_id, topic, key, payload) VALUES ($1, $2, $3, $4)`,
+			e.ID, e.Topic, e.Key, e.Payload); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *postgresRepository) ListPendingBefore(ctx context.Context, cutoff time.Time, limit int) ([]string, error) {
