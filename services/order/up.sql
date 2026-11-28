@@ -6,6 +6,11 @@ CREATE TABLE IF NOT EXISTS orders (
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'paid', 'shipped', 'delivered', 'cancelled')),
   total_cents BIGINT NOT NULL CHECK (total_cents >= 0),
+  subtotal_cents BIGINT NOT NULL DEFAULT 0,
+  shipping_cents BIGINT NOT NULL DEFAULT 0,
+  shipping_method TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  shipping_address JSONB,
   currency CHAR(3) NOT NULL,
   created_at TIMESTAMPTZ NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL

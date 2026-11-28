@@ -92,11 +92,12 @@ func (r *memRepo) ListPendingBefore(_ context.Context, cutoff time.Time, _ int) 
 func TestPlaceOrderTotalsInCents(t *testing.T) {
 	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 13999, "B-8.5": 11900}}
 	s := NewService(repo, accountVerifier{}, stock)
-	o, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 2}, {SKU: "B-8.5", Quantity: 1}})
+	o, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 2}, {SKU: "B-8.5", Quantity: 1}}, testDelivery)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.TotalCents != 39898 || o.Status != StatusPending || o.Currency != "USD" || len(o.Lines) != 2 {
+	// 39898 subtotal is over the free-shipping threshold for standard delivery.
+	if o.TotalCents != 39898 || o.SubtotalCents != 39898 || o.ShippingCents != 0 || o.Status != StatusPending || o.Currency != "USD" || len(o.Lines) != 2 {
 		t.Fatalf("unexpected order %+v", o)
 	}
 	if _, ok := repo.orders[o.ID]; !ok || len(stock.reserved) != 1 || stock.reserved[0] != o.ID {
@@ -108,7 +109,7 @@ func TestPlaceOrderReleasesStockWhenSaveFails(t *testing.T) {
 	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 100}}
 	repo.putErr = errors.New("disk full")
 	s := NewService(repo, accountVerifier{}, stock)
-	if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}); err == nil {
+	if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}, testDelivery); err == nil {
 		t.Fatal("expected an error")
 	}
 	if len(stock.released) != 1 || stock.released[0] != stock.reserved[0] {
@@ -125,13 +126,13 @@ func TestPlaceOrderValidation(t *testing.T) {
 		"duplicate": {{SKU: "A", Quantity: 1}, {SKU: "A", Quantity: 2}},
 		"blank":     {{SKU: "", Quantity: 1}},
 	} {
-		if _, err := s.PlaceOrder(context.Background(), "a", lines); !errors.Is(err, ErrInvalidParameter) {
+		if _, err := s.PlaceOrder(context.Background(), "a", lines, testDelivery); !errors.Is(err, ErrInvalidParameter) {
 			t.Errorf("%s: want ErrInvalidParameter, got %v", name, err)
 		}
 	}
 	stockErr := errors.New("out of stock")
 	s = NewService(newMemRepo(), accountVerifier{}, &fakeStock{reserveErr: stockErr})
-	if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A", Quantity: 1}}); !errors.Is(err, stockErr) {
+	if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A", Quantity: 1}}, testDelivery); !errors.Is(err, stockErr) {
 		t.Fatalf("stock errors must pass through, got %v", err)
 	}
 }
@@ -140,7 +141,7 @@ func placed(t *testing.T) (Service, *memRepo, *fakeStock, *Order) {
 	t.Helper()
 	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"A-9.0": 100}}
 	s := NewService(repo, accountVerifier{}, stock)
-	o, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
+	o, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}, testDelivery)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,13 +222,13 @@ func TestExpireUnpaidCancelsOnlyOldPendingOrders(t *testing.T) {
 	ctx := context.Background()
 	start := time.Now()
 	svc.now = func() time.Time { return start }
-	old, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
-	paid, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
+	old, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}, testDelivery)
+	paid, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}, testDelivery)
 	if _, err := svc.UpdateStatus(ctx, paid.ID, StatusPaid, false); err != nil {
 		t.Fatal(err)
 	}
 	svc.now = func() time.Time { return start.Add(20 * time.Minute) }
-	fresh, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}})
+	fresh, _ := svc.PlaceOrder(ctx, "a", []LineRequest{{SKU: "A-9.0", Quantity: 1}}, testDelivery)
 
 	svc.now = func() time.Time { return start.Add(31 * time.Minute) }
 	n, err := svc.ExpireUnpaid(ctx, 30*time.Minute)
@@ -239,5 +240,49 @@ func TestExpireUnpaidCancelsOnlyOldPendingOrders(t *testing.T) {
 	}
 	if len(stock.released) != 1 || stock.released[0] != old.ID {
 		t.Fatalf("expired order's stock must be released: %v", stock.released)
+	}
+}
+
+var testDelivery = Delivery{
+	Email:    "Shopper@Example.com",
+	MethodID: "standard",
+	Address:  Address{FirstName: "Asha", LastName: "Rao", Street1: "1 Main St", City: "Austin", PostalCode: "78701", Country: "us"},
+}
+
+func TestShippingIsAddedToTheTotal(t *testing.T) {
+	repo, stock := newMemRepo(), &fakeStock{prices: map[string]int64{"CHEAP-9.0": 3000}}
+	s := NewService(repo, accountVerifier{}, stock)
+	express := testDelivery
+	express.MethodID = "express"
+	o, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "CHEAP-9.0", Quantity: 1}}, express)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.SubtotalCents != 3000 || o.ShippingCents != 1500 || o.TotalCents != 4500 {
+		t.Fatalf("subtotal=%d shipping=%d total=%d", o.SubtotalCents, o.ShippingCents, o.TotalCents)
+	}
+	if o.Email != "shopper@example.com" || o.Address.Country != "US" {
+		t.Fatalf("delivery details must be normalized: %q %+v", o.Email, o.Address)
+	}
+	standard, _ := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "CHEAP-9.0", Quantity: 1}}, testDelivery)
+	if standard.ShippingCents != 500 {
+		t.Fatalf("standard under $75 costs $5, got %d", standard.ShippingCents)
+	}
+}
+
+func TestDeliveryValidation(t *testing.T) {
+	s := NewService(newMemRepo(), accountVerifier{}, &fakeStock{prices: map[string]int64{"A": 100}})
+	for name, mutate := range map[string]func(*Delivery){
+		"no email":       func(d *Delivery) { d.Email = "" },
+		"bad email":      func(d *Delivery) { d.Email = "not-an-email" },
+		"no street":      func(d *Delivery) { d.Address.Street1 = " " },
+		"bad country":    func(d *Delivery) { d.Address.Country = "USA" },
+		"unknown method": func(d *Delivery) { d.MethodID = "teleport" },
+	} {
+		d := testDelivery
+		mutate(&d)
+		if _, err := s.PlaceOrder(context.Background(), "a", []LineRequest{{SKU: "A", Quantity: 1}}, d); !errors.Is(err, ErrInvalidParameter) {
+			t.Errorf("%s: want ErrInvalidParameter, got %v", name, err)
+		}
 	}
 }

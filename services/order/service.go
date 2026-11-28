@@ -84,14 +84,19 @@ type Line struct {
 func (l Line) TotalCents() int64 { return l.UnitPriceCents * int64(l.Quantity) }
 
 type Order struct {
-	ID         string
-	AccountID  string
-	Status     Status
-	TotalCents int64
-	Currency   string
-	Lines      []Line
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID            string
+	AccountID     string
+	Status        Status
+	Email         string
+	Address       *Address // nil for orders placed before delivery details existed
+	ShippingID    string
+	SubtotalCents int64
+	ShippingCents int64
+	TotalCents    int64 // subtotal + shipping
+	Currency      string
+	Lines         []Line
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // LineRequest is what a shopper asks for: a size and a quantity.
@@ -101,7 +106,7 @@ type LineRequest struct {
 }
 
 type Service interface {
-	PlaceOrder(ctx context.Context, accountID string, lines []LineRequest) (*Order, error)
+	PlaceOrder(ctx context.Context, accountID string, lines []LineRequest, delivery Delivery) (*Order, error)
 	GetOrder(ctx context.Context, id string) (*Order, error)
 	GetOrders(ctx context.Context, accountID string, skip, take uint64) ([]Order, error)
 	// UpdateStatus moves an order along its lifecycle. byCustomer limits the
@@ -129,7 +134,7 @@ func invalid(format string, args ...any) error {
 
 // PlaceOrder takes the stock first, then saves the order. If saving fails the
 // stock is given back, so a failed order never leaves sizes held.
-func (s *orderService) PlaceOrder(ctx context.Context, accountID string, requested []LineRequest) (*Order, error) {
+func (s *orderService) PlaceOrder(ctx context.Context, accountID string, requested []LineRequest, delivery Delivery) (*Order, error) {
 	if accountID == "" {
 		return nil, invalid("account is required")
 	}
@@ -149,12 +154,17 @@ func (s *orderService) PlaceOrder(ctx context.Context, accountID string, request
 		seen[sku] = true
 		lines = append(lines, catalog.StockLine{SKU: sku, Quantity: l.Quantity})
 	}
+	delivery, err := delivery.validate()
+	if err != nil {
+		return nil, err
+	}
 	if _, err := s.accounts.GetAccount(ctx, accountID); err != nil {
 		return nil, err
 	}
 
 	now := s.now().UTC().Truncate(time.Microsecond)
-	o := &Order{ID: ksuid.New().String(), AccountID: accountID, Status: StatusPending, CreatedAt: now, UpdatedAt: now}
+	o := &Order{ID: ksuid.New().String(), AccountID: accountID, Status: StatusPending, CreatedAt: now, UpdatedAt: now,
+		Email: delivery.Email, Address: &delivery.Address, ShippingID: delivery.MethodID}
 	reserved, err := s.stock.ReserveStock(ctx, o.ID, lines)
 	if err != nil {
 		return nil, err
@@ -162,9 +172,12 @@ func (s *orderService) PlaceOrder(ctx context.Context, accountID string, request
 	for _, r := range reserved {
 		l := Line{SKU: r.SKU, ProductID: r.ProductID, Name: r.Name, Size: r.Size, UnitPriceCents: r.UnitPriceCents, Quantity: r.Quantity}
 		o.Lines = append(o.Lines, l)
-		o.TotalCents += l.TotalCents()
+		o.SubtotalCents += l.TotalCents()
 		o.Currency = r.Currency
 	}
+	// Shipping is priced on the subtotal the stock was reserved at.
+	o.ShippingCents, _ = ShippingCents(o.ShippingID, o.SubtotalCents)
+	o.TotalCents = o.SubtotalCents + o.ShippingCents
 	if err := s.repository.PutOrder(ctx, *o); err != nil {
 		s.release(ctx, o.ID)
 		return nil, err

@@ -60,14 +60,19 @@ func toProto(o Order) *pb.Order {
 			UnitPriceCents: l.UnitPriceCents, Quantity: l.Quantity})
 	}
 	return &pb.Order{
-		Id:         o.ID,
-		AccountId:  o.AccountID,
-		Status:     string(o.Status),
-		TotalCents: o.TotalCents,
-		Currency:   o.Currency,
-		Lines:      lines,
-		CreatedAt:  timestamppb.New(o.CreatedAt),
-		UpdatedAt:  timestamppb.New(o.UpdatedAt),
+		Id:              o.ID,
+		AccountId:       o.AccountID,
+		Status:          string(o.Status),
+		TotalCents:      o.TotalCents,
+		SubtotalCents:   o.SubtotalCents,
+		ShippingCents:   o.ShippingCents,
+		ShippingMethod:  o.ShippingID,
+		Email:           o.Email,
+		ShippingAddress: addressToProto(o.Address),
+		Currency:        o.Currency,
+		Lines:           lines,
+		CreatedAt:       timestamppb.New(o.CreatedAt),
+		UpdatedAt:       timestamppb.New(o.UpdatedAt),
 	}
 }
 
@@ -80,6 +85,12 @@ func fromProto(p *pb.Order) *Order {
 		Currency:   p.GetCurrency(),
 		CreatedAt:  p.GetCreatedAt().AsTime(),
 		UpdatedAt:  p.GetUpdatedAt().AsTime(),
+
+		SubtotalCents: p.GetSubtotalCents(),
+		ShippingCents: p.GetShippingCents(),
+		ShippingID:    p.GetShippingMethod(),
+		Email:         p.GetEmail(),
+		Address:       addressFromProto(p.GetShippingAddress()),
 	}
 	for _, l := range p.GetLines() {
 		o.Lines = append(o.Lines, Line{SKU: l.GetSku(), ProductID: l.GetProductId(), Name: l.GetName(), Size: l.GetSize(),
@@ -93,7 +104,11 @@ func (s *grpcServer) PlaceOrder(ctx context.Context, r *pb.PlaceOrderRequest) (*
 	for _, l := range r.GetLines() {
 		lines = append(lines, LineRequest{SKU: l.GetSku(), Quantity: l.GetQuantity()})
 	}
-	o, err := s.service.PlaceOrder(ctx, r.GetAccountId(), lines)
+	delivery := Delivery{Email: r.GetEmail(), MethodID: r.GetShippingMethod()}
+	if a := addressFromProto(r.GetShippingAddress()); a != nil {
+		delivery.Address = *a
+	}
+	o, err := s.service.PlaceOrder(ctx, r.GetAccountId(), lines, delivery)
 	if err != nil {
 		return nil, toStatus(err)
 	}
@@ -126,4 +141,21 @@ func (s *grpcServer) UpdateStatus(ctx context.Context, r *pb.UpdateStatusRequest
 		return nil, toStatus(err)
 	}
 	return toProto(*o), nil
+}
+
+func addressToProto(a *Address) *pb.Address {
+	if a == nil {
+		return nil
+	}
+	return &pb.Address{FirstName: a.FirstName, LastName: a.LastName, Company: a.Company, Street1: a.Street1,
+		Street2: a.Street2, City: a.City, PostalCode: a.PostalCode, CountryArea: a.CountryArea, Country: a.Country, Phone: a.Phone}
+}
+
+func addressFromProto(a *pb.Address) *Address {
+	if a == nil {
+		return nil
+	}
+	return &Address{FirstName: a.GetFirstName(), LastName: a.GetLastName(), Company: a.GetCompany(), Street1: a.GetStreet1(),
+		Street2: a.GetStreet2(), City: a.GetCity(), PostalCode: a.GetPostalCode(), CountryArea: a.GetCountryArea(),
+		Country: a.GetCountry(), Phone: a.GetPhone()}
 }

@@ -23,8 +23,9 @@ func NewClient(url string) (*Client, error) {
 
 func (c *Client) Close() { _ = c.conn.Close() }
 
-func (c *Client) PlaceOrder(ctx context.Context, accountID string, lines []LineRequest) (*Order, error) {
-	req := &pb.PlaceOrderRequest{AccountId: accountID}
+func (c *Client) PlaceOrder(ctx context.Context, accountID string, lines []LineRequest, delivery Delivery) (*Order, error) {
+	req := &pb.PlaceOrderRequest{AccountId: accountID, Email: delivery.Email, ShippingMethod: delivery.MethodID,
+		ShippingAddress: addressToProto(&delivery.Address)}
 	for _, l := range lines {
 		req.Lines = append(req.Lines, &pb.LineRequest{Sku: l.SKU, Quantity: l.Quantity})
 	}

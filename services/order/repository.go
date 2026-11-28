@@ -3,6 +3,7 @@ package order
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -45,10 +46,18 @@ func (r *postgresRepository) PutOrder(ctx context.Context, o Order) error {
 		return err
 	}
 	defer tx.Rollback()
+	var address []byte
+	if o.Address != nil {
+		if address, err = json.Marshal(o.Address); err != nil {
+			return err
+		}
+	}
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO orders (id, account_id, status, total_cents, currency, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		o.ID, o.AccountID, o.Status, o.TotalCents, o.Currency, o.CreatedAt, o.UpdatedAt)
+		INSERT INTO orders (id, account_id, status, total_cents, subtotal_cents, shipping_cents, shipping_method,
+		  email, shipping_address, currency, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		o.ID, o.AccountID, o.Status, o.TotalCents, o.SubtotalCents, o.ShippingCents, o.ShippingID,
+		o.Email, address, o.Currency, o.CreatedAt, o.UpdatedAt)
 	if err != nil {
 		return err
 	}
@@ -64,7 +73,8 @@ func (r *postgresRepository) PutOrder(ctx context.Context, o Order) error {
 	return tx.Commit()
 }
 
-const orderSelect = `SELECT o.id, o.account_id, o.status, o.total_cents, o.currency, o.created_at, o.updated_at,
+const orderSelect = `SELECT o.id, o.account_id, o.status, o.total_cents, o.subtotal_cents, o.shipping_cents,
+ o.shipping_method, o.email, o.shipping_address, o.currency, o.created_at, o.updated_at,
  l.sku, l.product_id, l.name, l.size, l.unit_price_cents, l.quantity
  FROM orders o JOIN order_lines l ON l.order_id = o.id`
 
@@ -74,9 +84,17 @@ func scanOrders(rows *sql.Rows) ([]Order, error) {
 	for rows.Next() {
 		var o Order
 		var l Line
-		if err := rows.Scan(&o.ID, &o.AccountID, &o.Status, &o.TotalCents, &o.Currency, &o.CreatedAt, &o.UpdatedAt,
+		var address []byte
+		if err := rows.Scan(&o.ID, &o.AccountID, &o.Status, &o.TotalCents, &o.SubtotalCents, &o.ShippingCents,
+			&o.ShippingID, &o.Email, &address, &o.Currency, &o.CreatedAt, &o.UpdatedAt,
 			&l.SKU, &l.ProductID, &l.Name, &l.Size, &l.UnitPriceCents, &l.Quantity); err != nil {
 			return nil, err
+		}
+		if len(address) > 0 {
+			o.Address = &Address{}
+			if err := json.Unmarshal(address, o.Address); err != nil {
+				return nil, err
+			}
 		}
 		idx, ok := byID[o.ID]
 		if !ok {

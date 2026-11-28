@@ -15,15 +15,33 @@ message OrderLine {
   int32 quantity = 6;
 }
 
+message Address {
+  string first_name = 1;
+  string last_name = 2;
+  string company = 3;
+  string street1 = 4;
+  string street2 = 5;
+  string city = 6;
+  string postal_code = 7;
+  string country_area = 8;
+  string country = 9; // ISO 3166-1 alpha-2
+  string phone = 10;
+}
+
 message Order {
   string id = 1;
   string account_id = 2;
   string status = 3; // pending, paid, shipped, delivered, cancelled
-  int64 total_cents = 4;
+  int64 total_cents = 4; // subtotal + shipping
   string currency = 5;
   repeated OrderLine lines = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
+  string email = 9;
+  Address shipping_address = 10;
+  string shipping_method = 11;
+  int64 subtotal_cents = 12;
+  int64 shipping_cents = 13;
 }
 
 message LineRequest {
@@ -34,6 +52,9 @@ message LineRequest {
 message PlaceOrderRequest {
   string account_id = 1;
   repeated LineRequest lines = 2;
+  string email = 3;
+  Address shipping_address = 4;
+  string shipping_method = 5;
 }
 
 message GetOrderRequest { string id = 1; }
