@@ -11,15 +11,33 @@ A full-stack e-commerce platform: a Next.js storefront and admin on the frontend
 ├── apps/
 │   ├── storefront/   # Next.js 16 storefront (based on Saleor Paper, see its LICENSE)
 │   └── admin/        # planned: admin panel / CMS
-├── services/         # planned: Go microservices (account, catalog, order, gateway, payment, ...)
+├── services/         # Go microservices: account, catalog, order + GraphQL gateway (see services/README.md)
 ├── packages/         # planned: shared UI and API client
-└── deploy/           # planned: docker compose, reverse proxy, monitoring
+└── deploy/           # planned: reverse proxy, monitoring
+```
+
+## Running locally
+
+**Storefront** (Node 24, pnpm 10). It runs against Saleor's public demo API for now:
+
+```bash
+cd apps/storefront
+cp .env.example .env
+pnpm install
+pnpm dev            # http://localhost:3000/en/default
+```
+
+**Backend** (Docker):
+
+```bash
+cd services
+docker compose up --build   # GraphQL gateway on http://localhost:8080/playground
 ```
 
 ## Roadmap
 
-1. Storefront skeleton and branding (sneaker store)
-2. Go backend moved into `services/`: auth, catalog on Postgres, cart, order status
+1. ~~Storefront skeleton and branding (sneaker store)~~
+2. ~~Go backend moved into `services/` (history kept)~~. Next: auth, catalog on Postgres, cart, order status
 3. Storefront wired to the Go GraphQL gateway
 4. Payments (Stripe test mode) with webhooks
 5. Admin panel and CMS content
