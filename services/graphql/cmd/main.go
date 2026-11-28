@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	"github.com/99designs/gqlgen/graphql/handler"
+	"github.com/99designs/gqlgen/graphql/handler/extension"
+	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/99designs/gqlgen/graphql/playground"
 	graphqlserver "github.com/akash1723tripathi/go-microservices/graphql"
 	"github.com/kelseyhightower/envconfig"
@@ -29,7 +31,13 @@ func main() {
 		log.Fatal(err)
 	}
 
-	http.Handle("/graphql", handler.New(s.ToExecutableSchema()))
+	srv := handler.New(s.ToExecutableSchema())
+	srv.AddTransport(transport.Options{})
+	srv.AddTransport(transport.GET{})
+	srv.AddTransport(transport.POST{})
+	srv.Use(extension.Introspection{})
+
+	http.Handle("/graphql", srv)
 	http.Handle("/playground", playground.Handler("GraphQL playground", "/graphql"))
 
 	log.Fatal(http.ListenAndServe(":8080", nil))

@@ -130,6 +130,9 @@ func (r *elasticRepository) ListProductsWithIDs(ctx context.Context, ids []strin
 	}
 	products := []Product{}
 	for _, doc := range res.Docs {
+		if doc == nil || !doc.Found || doc.Source == nil {
+			continue
+		}
 		p := productDocument{}
 		if err = json.Unmarshal(*doc.Source, &p); err == nil {
 			products = append(products, Product{

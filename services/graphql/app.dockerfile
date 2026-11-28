@@ -5,8 +5,8 @@ COPY go.mod go.sum ./
 COPY account account
 COPY catalog catalog
 COPY order order
-COPY graphQl graphQl
-RUN go build -o /go/bin/app ./graphQl/cmd
+COPY graphql graphql
+RUN go build -o /go/bin/app ./graphql/cmd
 
 FROM alpine:3.22
 COPY --from=build /go/bin/app /usr/bin/app
